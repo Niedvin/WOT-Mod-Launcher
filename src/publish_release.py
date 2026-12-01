@@ -70,7 +70,7 @@ def replacement_packages(records, packages, game):
 
 
 def prepare(previous_manifest, game_root, manager, pack_version, output, packages=(), launcher=None,
-            launcher_version=None):
+            launcher_version=None, changes=None):
     if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)+', pack_version):
         raise ValueError('Invalid pack version')
     with previous_manifest.open(encoding='utf-8-sig') as handle:
@@ -92,6 +92,10 @@ def prepare(previous_manifest, game_root, manager, pack_version, output, package
     elif previous.get('launcher'):
         manifest['launcher'] = previous['launcher']
     records = [record for record in previous['mods'] if record['id'] not in RETIRED]
+    overrides = dict(changes or {})
+    unknown = sorted(set(overrides) - {record['id'] for record in records} - {mod_id})
+    if unknown:
+        raise ValueError('Unknown change override: ' + ', '.join(unknown))
     updates = replacement_packages(records, packages, version)
     for record in records:
         if record['id'] in updates:
@@ -99,6 +103,8 @@ def prepare(previous_manifest, game_root, manager, pack_version, output, package
             record = dict(record, **fields)
         else:
             path = locate_package(active, record)
+        if record['id'] in overrides:
+            record = dict(record, changes=overrides[record['id']])
         subdir = record.get('subdir', '').replace('\\', '/')
         if subdir and any(not re.fullmatch(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*', part)
                           for part in subdir.split('/')):
@@ -107,9 +113,9 @@ def prepare(previous_manifest, game_root, manager, pack_version, output, package
         manifest['mods'].append(dict(record, subdir=subdir, url=base + '/' + name))
         attachments[name] = path
     prior_manager = next((record for record in previous['mods'] if record['id'] == mod_id), {})
-    manager_changes = prior_manager.get('changes', '') if prior_manager.get('version') == mod_version else (
+    manager_changes = overrides.get(mod_id) or (prior_manager.get('changes', '') if prior_manager.get('version') == mod_version else (
         f'Сумісність із World of Tanks EU {version}.'
-    )
+    ))
     manifest['mods'].insert(0, dict(
         id=mod_id, title='Niedvin Mod Manager', version=mod_version, file=manager.name,
         subdir='', url=base + '/' + manager.name, sha256=sha(manager), size=manager.stat().st_size,
@@ -144,9 +150,16 @@ def main():
     parser.add_argument('--package', type=Path, action='append', default=[])
     parser.add_argument('--launcher', type=Path)
     parser.add_argument('--launcher-version')
+    parser.add_argument('--changes', action='append', default=[], metavar='ID=TEXT')
     options = parser.parse_args()
+    changes = {}
+    for item in options.changes:
+        mod_id, separator, text = item.partition('=')
+        if not separator or not mod_id or not text.strip():
+            raise ValueError('Invalid change note: ' + item)
+        changes[mod_id] = text.strip()
     manifest = prepare(options.previous_manifest, options.game_root, options.manager, options.pack_version,
-                       options.output, options.package, options.launcher, options.launcher_version)
+                       options.output, options.package, options.launcher, options.launcher_version, changes)
     print('Prepared %s packages at %s' % (len(manifest['mods']), options.output))
 
 
