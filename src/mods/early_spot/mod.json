@@ -4,22 +4,22 @@
   "id": "ua.early_spot",
   "manifest_ids": ["ua.early_spot"],
   "title": "Early Spot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Niedvin",
   "description": "Immediate spotting alerts and an estimated risk indicator based on visible enemy vehicles.",
-  "changes": "Adds distinct spotting and ISPS alerts, visible-enemy risk estimates, and battle timing measurements.",
+  "changes": "Settings in the mod manager: alerts, ISPS sound, risk forecast and diagnostic log; the log is now off by default.",
   "default_checked": false,
   "build": {
     "kind": "script",
     "commands": [["py27", "-B", "src/mods/early_spot/build.py"]],
     "test_commands": [["py27", "-B", "src/mods/early_spot/test_early_spot.py"]],
-    "outputs": [{"to": "build/mods/{ver}/ua.early_spot_1.0.0.wotmod"}]
+    "outputs": [{"to": "build/mods/{ver}/ua.early_spot_1.0.1.wotmod"}]
   },
   "clean_patterns": ["ua.early_spot_*.wotmod"],
   "files": [
     {
-      "source": "build/mods/{ver}/ua.early_spot_1.0.0.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.early_spot_1.0.0.wotmod"
+      "source": "build/mods/{ver}/ua.early_spot_1.0.1.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.early_spot_1.0.1.wotmod"
     }
   ]
 }

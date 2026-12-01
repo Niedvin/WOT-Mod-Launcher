@@ -1,6 +1,6 @@
 <root>
   <id>ua.early_spot</id>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <name>Early Spot</name>
   <description>Immediate spotting alerts, visible-enemy risk estimates, and timing measurements.</description>
 </root>

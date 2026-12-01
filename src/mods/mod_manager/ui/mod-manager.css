@@ -141,8 +141,13 @@ body.uamm-disable-research .uaResearchBtn {
     border-right: 1rem solid #3d3731;
 }
 
+.uamm-search-row {
+    display: flex;
+}
+
 .uamm-search {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     min-height: 39rem;
     padding: 0 10rem;
     border: 1rem solid #52473b;
@@ -150,6 +155,18 @@ body.uamm-disable-research .uaResearchBtn {
     background-color: #171613;
     color: #f0ece3;
     font: inherit;
+}
+
+.uamm-search-clear {
+    flex: 0 0 40rem;
+    margin-left: 5rem;
+    padding: 0;
+    font-size: 22rem;
+}
+
+.uamm-search-clear:disabled {
+    opacity: .45;
+    cursor: default;
 }
 
 .uamm-search-label {

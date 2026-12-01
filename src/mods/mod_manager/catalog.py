@@ -80,6 +80,15 @@ PROFILES = {
             flag('target_lock', 'Корекція при захопленій цілі'),
             flag('fine_mouse', 'Точні рухи миші', False),
         ), power='live', config='_config'),
+    'ua.early_spot': profile(
+        'Early Spot', 'Миттєво показує засвіт, ISPS і оцінку ризику бути засвіченим.',
+        'early_spot', 'mod_early_spot', (
+            flag('show_spotted', 'Сповіщення про засвіт'),
+            flag('show_isps', 'Сповіщення ISPS'),
+            flag('isps_sound', 'Звук ISPS'),
+            flag('show_prediction', 'Прогноз засвіту'),
+            flag('csv_log', 'Діагностичний CSV-журнал', False),
+        ), power='live'),
     'ua.appropriate_locker': profile(
         'Appropriate Locker', 'Додає режим захоплення точки прицілювання. Перемикається в бою призначеною клавішею.'),
     'net.openwg.common': profile(

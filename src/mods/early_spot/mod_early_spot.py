@@ -1,6 +1,7 @@
 from __future__ import division
 
 import csv
+import json
 import math
 import os
 import time
@@ -23,7 +24,7 @@ from helpers import dependency
 from skeletons.gui.shared import IItemsCache
 
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 GAME_VERSION = '2.4.2.0'
 REGULAR = (Detection.RAYTRACE, Detection.RECON, Detection.FORCED, Detection.STEALTH_RADAR)
 SCAN = Detection.SIGHT_POINTER_IN_SECTOR
@@ -41,12 +42,30 @@ CAPTIONS = (
     ('prediction', (255, 220, 134, 255)),
 )
 LOG_PATH = os.path.join('res_mods', GAME_VERSION, 'early_spot.csv')
+CONFIG_PATH = os.path.join('mods', 'configs', 'early_spot', 'config.json')
+DEFAULTS = {'enabled': True, 'show_spotted': True, 'show_isps': True, 'isps_sound': True,
+            'show_prediction': True, 'csv_log': False}
+_CONFIG = dict(DEFAULTS)
 COLUMNS = (
     'event', 'type', 'is_observed', 'server_time', 'local_clock', 'custom_alert_time',
     'stock_lamp_time', 'delta_custom_ms', 'delta_stock_ms', 'predicted', 'predicted_time',
     'lead_ms', 'false_positive', 'false_negative', 'stock_dispatch_time', 'delta_dispatch_ms',
     'stock_measurement', 'session', 'battle', 'replay_time', 'tick_ms', 'detail',
 )
+
+
+def read_config():
+    config = dict(DEFAULTS)
+    try:
+        with open(CONFIG_PATH, 'rb') as stream:
+            data = json.load(stream)
+    except (IOError, OSError, ValueError):
+        return config
+    if isinstance(data, dict):
+        for key in DEFAULTS:
+            if isinstance(data.get(key), bool):
+                config[key] = data[key]
+    return config
 
 
 def battle_time():
@@ -239,7 +258,9 @@ class CsvLog(object):
                       replay_time=replay_time(), local_clock=time.clock() if stamp is None else stamp)
         return fields
 
-    def add(self, row):
+    def add(self, row, force=False):
+        if not (force or _CONFIG['csv_log']):
+            return
         self.rows.append(row)
         if self.flush_id is None:
             self.flush_id = BigWorld.callback(1.0, self.flush)
@@ -248,7 +269,7 @@ class CsvLog(object):
         detail = '%s %s' % (stage, type(exception).__name__)
         if detail not in self.errors:
             self.errors.add(detail)
-            self.add(self.row('error', detail='%s %s' % (detail, str(exception))))
+            self.add(self.row('error', detail='%s %s' % (detail, str(exception))), True)
 
     def flush(self):
         self.flush_id = None
@@ -365,7 +386,8 @@ class EarlySpot(object):
     def refresh(self):
         self.refresh_id = None
         avatar = self.avatar
-        if avatar is None or g_replayEvents.isTimeWarp or avatar.arena.period != ARENA_PERIOD.BATTLE:
+        if (avatar is None or not _CONFIG['enabled'] or g_replayEvents.isTimeWarp or
+                avatar.arena.period != ARENA_PERIOD.BATTLE):
             return
         try:
             vehicle = BigWorld.entity(avatar.playerVehicleID)
@@ -418,7 +440,8 @@ class EarlySpot(object):
         row = self.observed.get(self.stock_type)
         if row is not None and indicator._isDAAPIInited():
             self.note_dispatch(row, stamp)
-            self.samples.append((row, indicator, stamp + 0.35))
+            if _CONFIG['csv_log']:
+                self.samples.append((row, indicator, stamp + 0.35))
         return result
 
     @staticmethod
@@ -459,7 +482,8 @@ class EarlySpot(object):
 
     def show_alert(self, kind, is_observed, now):
         if kind in REGULAR and is_observed:
-            self.captions[0].show('SPOTTED')
+            if _CONFIG['show_spotted']:
+                self.captions[0].show('SPOTTED')
             self.regular_until = now + 2.0
             return time.clock()
         if kind == SCAN:
@@ -473,7 +497,7 @@ class EarlySpot(object):
         if not is_observed:
             return None
         stamp = time.clock()
-        if self.sound is not None:
+        if self.sound is not None and _CONFIG['isps_sound']:
             try:
                 if self.sound.isPlaying:
                     self.sound.stop()
@@ -485,6 +509,8 @@ class EarlySpot(object):
     def update_isps(self, now):
         self.isps_detected &= now < self.isps_until
         label = 'ISPS SPOTTED' if self.isps_detected else 'ISPS SCAN' if self.scanning else ''
+        if not _CONFIG['show_isps']:
+            label = ''
         self.captions[1].show(label)
 
     def poll_lamps(self):
@@ -549,10 +575,15 @@ class EarlySpot(object):
     def update_prediction(self, started):
         now = battle_time()
         self.layout()
-        if now >= self.regular_until:
+        if now >= self.regular_until or not _CONFIG['show_spotted']:
             self.captions[0].show('')
         self.update_isps(now)
         self.expire_trial(now)
+        if not _CONFIG['show_prediction']:
+            if self.prediction.level != IDLE or self.captions[2].text:
+                self.prediction = Prediction()
+                self.captions[2].show('')
+            return
         position = self.vehicle.position
         moving = self.last_position is not None and (position - self.last_position).lengthSquared > 0.01
         self.last_position = position
@@ -575,6 +606,12 @@ class EarlySpot(object):
                 elif self.trial is not None:
                     self.trial[0]['predicted'] = kind
                 self.log.add(dict(row))
+
+    def apply_config(self, updates):
+        if _CONFIG['enabled']:
+            self.schedule_refresh()
+        else:
+            self.leave_vehicle()
 
     def leave_vehicle(self, *args):
         for name in ('refresh_id', 'tick_id', 'sample_id'):
@@ -628,7 +665,14 @@ _mod = None
 def init():
     global _mod
     if _mod is None:
+        _CONFIG.clear()
+        _CONFIG.update(read_config())
         _mod = EarlySpot()
+
+
+def apply_config(updates):
+    if _mod is not None:
+        _mod.apply_config(updates)
 
 
 def fini():

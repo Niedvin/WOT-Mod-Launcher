@@ -412,6 +412,8 @@ class Manager(object):
             elif not updates['enabled'] and module._hooks:
                 module.fini()
         getattr(module, item['config']).update(updates)
+        if identifier == 'ua.early_spot':
+            module.apply_config(updates)
         if identifier == 'ua.background_fps_limiter':
             module._update_fps_limit()
         if identifier == 'platoon_autostart' and not module._CONFIG.get('auto_start_enabled', True):

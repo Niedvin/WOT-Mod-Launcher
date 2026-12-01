@@ -120,6 +120,7 @@ import mod_early_spot as spot
 
 class PredictionTests(unittest.TestCase):
     def setUp(self):
+        spot._CONFIG.update(spot.DEFAULTS, csv_log=True)
         self.now = 10.0
         self.callbacks = {}
         self.callback_ids = itertools.count(1)

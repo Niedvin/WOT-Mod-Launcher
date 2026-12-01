@@ -190,11 +190,21 @@
         search = element('input', 'uamm-search');
         search.id = 'uamm-search';
         search.type = 'text';
-        search.addEventListener('input', () => {
+        const clearSearch = button('×', 'uamm-button uamm-search-clear', () => {
+            search.value = '';
+            updateSearch();
+            search.focus();
+        });
+        clearSearch.setAttribute('aria-label', 'Очистити пошук модів');
+        clearSearch.title = 'Очистити пошук';
+        clearSearch.disabled = true;
+        function updateSearch() {
             filter = search.value.toLowerCase().trim();
+            clearSearch.disabled = !search.value;
             listScroll.reset();
             renderList();
-        });
+        }
+        search.addEventListener('input', updateSearch);
         const tabs = element('div', 'uamm-filters');
         [['all', 'Усі'], ['on', 'Активні'], ['off', 'Вимкнені']].forEach(([id, label]) => {
             const tab = button(label, 'uamm-filter', () => {
@@ -210,7 +220,10 @@
             tabs.appendChild(tab);
         });
         sidebar.appendChild(searchLabel);
-        sidebar.appendChild(search);
+        const searchRow = element('div', 'uamm-search-row');
+        searchRow.appendChild(search);
+        searchRow.appendChild(clearSearch);
+        sidebar.appendChild(searchRow);
         sidebar.appendChild(tabs);
         listScroll = scrollPane(sidebar, 'list');
         list = listScroll.content;
@@ -276,12 +289,18 @@
         return control;
     }
 
-    function renderList() {
+    function renderList(preserveDetailScroll) {
         list.textContent = '';
         const shown = state.mods.filter(mod => {
             if (filterTab === 'on' && !mod.enabled || filterTab === 'off' && mod.enabled) return false;
             return !filter || (mod.title + ' ' + mod.id).toLowerCase().indexOf(filter) !== -1;
         });
+        if (!shown.some(mod => mod.id === selected)) {
+            const initial = shown.find(mod => mod.fields.length) || shown[0];
+            selected = initial ? initial.id : '';
+            choiceKey = '';
+            preserveDetailScroll = false;
+        }
         if (!shown.length) list.appendChild(element('p', 'uamm-empty', 'Модів не знайдено.'));
         let group = '';
         shown.forEach(mod => {
@@ -296,7 +315,6 @@
                 selected = mod.id;
                 choiceKey = '';
                 renderList();
-                renderDetail(false);
                 const node = Array.from(list.querySelectorAll('.uamm-pick')).find(item => item.dataset.control === mod.id);
                 if (node) node.focus();
             });
@@ -313,6 +331,7 @@
             list.appendChild(row);
         });
         listScroll.refresh();
+        renderDetail(preserveDetailScroll);
     }
 
     function renderKeyPicker(offer) {
@@ -352,6 +371,7 @@
         const mod = state.mods.find(item => item.id === selected);
         if (!mod) {
             detail.appendChild(element('p', 'uamm-empty', 'Виберіть мод зі списку.'));
+            detailScroll.reset();
             return;
         }
         const name = element('div', 'uamm-detail-heading');
@@ -505,6 +525,7 @@
 
     function receive(next) {
         const wasOpen = state.open;
+        const previousSelection = selected;
         const active = document.activeElement;
         const focus = active && active.getAttribute('data-control');
         state = next;
@@ -521,18 +542,13 @@
             return;
         }
         if (!wasOpen) lastActive = document.activeElement;
-        if (!state.mods.some(mod => mod.id === selected)) {
-            const initial = state.mods.find(mod => mod.fields.length) || state.mods[0];
-            selected = initial ? initial.id : '';
-        }
         summary.textContent = state.mods.filter(mod => mod.running).length + ' з ' + state.mods.length + ' активні';
         setStatus(state.status || '', state.error);
         restart.classList.toggle('uamm-hidden', !state.restartRequired);
         restart.disabled = !!state.restarting;
-        renderList();
-        renderDetail(wasOpen);
+        renderList(wasOpen);
         if (!wasOpen) overlay.querySelector('.uamm-close').focus();
-        if (focus && wasOpen) {
+        if (focus && wasOpen && previousSelection === selected) {
             const control = Array.from(overlay.querySelectorAll('[data-control]')).find(item => item.dataset.control === focus);
             if (control && !control.disabled) control.focus();
         }
