@@ -50,6 +50,11 @@
     "src/mods/mod_manager/ui/mod-manager.js": "mod_manager/ui/mod-manager.js",
     "src/mods/mod_manager/compat.py": "mod_manager/compat.py",
     "src/mods/mod_manager/restart.py": "mod_manager/restart.py",
-    "src/mods/mod_manager/ui/mod-manager-footer.js": "mod_manager/ui/mod-manager-footer.js"
+    "src/mods/mod_manager/ui/mod-manager-footer.js": "mod_manager/ui/mod-manager-footer.js",
+    "src/mods/early_spot/mod_early_spot.py": "scratch/early_spot/mod_early_spot.py",
+    "src/mods/early_spot/build.py": "scratch/early_spot/build.py",
+    "src/mods/early_spot/test_early_spot.py": "scratch/early_spot/test_early_spot.py",
+    "src/mods/early_spot/meta.xml": "scratch/early_spot/meta.xml",
+    "src/mods/early_spot/mod.json": "scratch/early_spot/mod.json"
   }
 }
