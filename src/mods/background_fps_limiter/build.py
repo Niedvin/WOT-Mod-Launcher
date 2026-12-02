@@ -6,6 +6,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import sys
 import zipfile
 from pathlib import Path
 from datetime import datetime
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'scratch/background_fps'
 CONFIGS = ROOT / 'mods/configs/background_fps_limiter'
 PY27 = ROOT / 'py27_dist/python.exe'
-VERSION = '1.0.7'
+VERSION = '1.0.10'
 MOD_NAME = 'ua.background_fps_limiter_%s.wotmod' % VERSION
 
 
@@ -71,7 +72,10 @@ def build(install=True):
                 shutil.copy2(vendor, installed)
         pending = live.with_suffix('.tmp')
         shutil.copy2(target, pending)
-        previous_packages = [live.with_name('ua.background_fps_limiter_%s.wotmod' % version) for version in ('1.0.5', '1.0.6')]
+        previous_packages = [
+            live.with_name('ua.background_fps_limiter_%s.wotmod' % version)
+            for version in ('1.0.5', '1.0.6', '1.0.7', '1.0.8')
+        ]
         previous_packages = [package for package in previous_packages if package.is_file()]
         backups = []
         try:
@@ -92,4 +96,4 @@ def build(install=True):
 
 
 if __name__ == '__main__':
-    build()
+    build('--build-only' not in sys.argv)

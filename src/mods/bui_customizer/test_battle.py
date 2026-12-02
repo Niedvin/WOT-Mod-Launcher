@@ -133,6 +133,89 @@ class BattleLayoutTest(unittest.TestCase):
         self.hud.refresh_widgets()
         self.assertIs(self.hud.widgets['consumablesPanel'].clip, displayed)
 
+    def test_docked_roster_hides_the_display_list_instance(self):
+        panel = Clip(self.hud.stage)
+        panel.name = 'playersPanel'
+        panel.listLeft = Clip()
+        left = Clip(panel)
+        left.name = 'listLeft'
+        right = Clip(panel)
+        right.name = 'listRight'
+        right.mouseEnabled = right.mouseChildren = True
+        self.hud.native_visible.add('playersPanel')
+        self.hud.state['top'] = ['enemies']
+        self.hud.row_data = lambda: {'enemies': [(1, 'IS-4', 10, 'is-4', 1.0)]}
+        shown = []
+        self.hud.strips['enemies'].update = lambda rows, *args: shown.extend(rows)
+
+        self.hud.render_layout()
+
+        self.assertIs(self.hud.widgets['allies'].clip, left)
+        self.assertEqual(0, right.alpha)
+        self.assertFalse(right.mouseEnabled)
+        self.assertFalse(right.mouseChildren)
+        self.assertEqual(1, len(shown))
+        self.hud.state['top'] = []
+        self.hud.render_layout()
+        self.assertEqual(1.0, right.alpha)
+        self.assertTrue(right.mouseEnabled)
+        self.assertTrue(right.mouseChildren)
+
+    def test_spectator_equipment_uses_its_own_position_until_spectating_stops(self):
+        clip = self.add('consumablesPanel', x=500, y=700)
+        slot = Clip(clip, width=60, height=60)
+        hit = Clip(slot, width=40, height=40)
+        hit.name = 'hit'
+        wanted = (120, 700, 40, 40)
+        self.hud.state['elements']['consumablesPanel'] = {'slots': layout.normalize(wanted, self.hud.screen)}
+        self.render()
+        self.assertAlmostEqual(120, clip.x)
+        self.hud.spectator_owns_panel = lambda key: key == 'consumablesPanel'
+        self.render()
+        self.assertAlmostEqual(500, clip.x)
+        clip.x = 232
+        self.render()
+        self.assertAlmostEqual(232, clip.x)
+        self.hud.spectator_owns_panel = lambda key: False
+        self.render()
+        self.assertAlmostEqual(120, clip.x)
+
+    def test_invalid_flash_handle_is_dropped_without_skipping_other_widgets(self):
+        dead = self.add('damagePanel', x=20, y=620, width=160, height=160)
+        self.add('minimap', x=680, y=520, width=250, height=250)
+        self.hud.state['elements']['damagePanel'] = {'normal': [.1, .6, .16, .2]}
+        dead_widget = self.hud.widgets['damagePanel']
+        dead_widget.apply = lambda *args: self.invalid_flash_value()
+        self.hud.next_scan = 10
+        self.render()
+        self.assertNotIn('damagePanel', self.hud.widgets)
+        self.assertIn('minimap', self.hud.bounds)
+        self.assertEqual(0, self.hud.next_scan)
+        self.hud.add_widget('damagePanel', Clip(dead.parent, 20, 620, 160, 160))
+        self.render()
+        self.assertIn('damagePanel', self.hud.bounds)
+
+    def test_crop_restores_native_position_with_rounded_flash_coordinates(self):
+        class QuantizedClip(Clip):
+            def __setattr__(self, name, value):
+                if name in ('x', 'y'):
+                    value = round(value * 20) / 20.0
+                super(QuantizedClip, self).__setattr__(name, value)
+
+        clip = QuantizedClip(x=1643.05, y=721.85, width=490, height=490)
+        clip.scaleX = 1.17347
+        widget = battle.Widget(clip)
+        native = widget.transform()
+        for unused in range(3):
+            widget.apply_crop((138, 138, 490, 490), (0.2086956, 0, 0, 0))
+            self.assertNotEqual(native[:2], widget.transform()[:2])
+            widget.clear_crop()
+            self.assertEqual(native, widget.transform())
+
+    @staticmethod
+    def invalid_flash_value():
+        raise AttributeError('PyGFxValue is no longer valid')
+
     def test_registered_hidden_contents_and_empty_labels_are_not_selectable(self):
         postmortem = self.add('postmortemPanel', width=1000, height=400)
         Clip(postmortem, width=200, height=200)
@@ -257,20 +340,23 @@ class BattleLayoutTest(unittest.TestCase):
         finally:
             rating._rect = previous
 
-    def test_spectator_placement_defers_only_to_customized_equipment(self):
-        panel, moves = object(), []
-        self.hud.page.getComponent = lambda key: panel
-        previous, entry._session = entry._session, self.hud
+    def test_equipment_ownership_works_without_spectator_or_with_an_older_build(self):
+        name = 'gui.mods.mod_spectator_teammate_hud'
+        previous = sys.modules.pop(name, None)
         try:
-            position = lambda adapter, panel: moves.append(panel)
-            entry.position_spectator_equipment(position, None, panel)
-            self.hud.state['elements']['consumablesPanel'] = {'slots': [.2, .6, .2, .05]}
-            entry.position_spectator_equipment(position, None, panel)
-            unrelated = object()
-            entry.position_spectator_equipment(position, None, unrelated)
-            self.assertEqual(moves, [panel, unrelated])
+            self.assertFalse(entry.spectator_owns_panel('consumablesPanel'))
+            spectator = sys.modules[name] = types.ModuleType(str(name))
+            self.assertFalse(entry.spectator_owns_panel('consumablesPanel'))
+            spectator.owns_equipment_layout = lambda: True
+            self.assertTrue(entry.spectator_owns_panel('consumablesPanel'))
+            self.assertFalse(entry.spectator_owns_panel('situationIndicators'))
+            spectator.owns_panel_layout = lambda key: key == 'situationIndicators'
+            self.assertFalse(entry.spectator_owns_panel('consumablesPanel'))
+            self.assertTrue(entry.spectator_owns_panel('situationIndicators'))
         finally:
-            entry._session = previous
+            sys.modules.pop(name, None)
+            if previous is not None:
+                sys.modules[name] = previous
 
     def test_distant_transient_children_do_not_make_a_fullscreen_target(self):
         ribbon = self.add('ribbonsPanel')
@@ -468,6 +554,19 @@ class BattleLayoutTest(unittest.TestCase):
         self.render()
         self.assertEqual(self.hud.bounds['allies'], (270, 140, 450, 450))
 
+    def test_reset_minimap_keeps_resized_and_cropped_panel_at_stock_corner(self):
+        self.add('minimap', x=800, y=600, width=200, height=200)
+        self.hud.state['elements']['minimap'] = {
+            'normal': [.4, .3, .27, .3125],
+            'normalCrop': [.2, 0, 0, 0],
+        }
+        self.render()
+        self.hud.reset_position('minimap')
+        for unused in range(3):
+            self.render()
+            self.assertEqual((730, 550, 270, 250), self.hud.full_bounds['minimap'])
+            self.assertEqual((784, 550, 216, 250), self.hud.bounds['minimap'])
+
     def test_shift_drag_crops_without_changing_scale_and_can_restore_the_edge(self):
         panel = self.add('damagePanel', x=200, y=100, width=300, height=200)
         self.hud.active = True
@@ -495,6 +594,47 @@ class BattleLayoutTest(unittest.TestCase):
             self.assertTrue(self.hud.handle_key(battle.Keys.KEY_LSHIFT, False))
         finally:
             battle.BigWorld.isKeyDown = held
+
+    def test_mouse_event_shift_modifier_crops_the_team_list(self):
+        panel = self.add('allies', x=40, y=100, width=200, height=300)
+        self.hud.native_visible.add('playersPanel')
+        self.hud.active = True
+        self.hud.pointer = lambda: (240, 200)
+        press = KeyEvent(battle.Keys.KEY_LEFTMOUSE, True)
+        press.isShiftDown = lambda: True
+        self.assertTrue(self.hud.input(press))
+        self.hud.pointer = lambda: (200, 200)
+        self.assertTrue(self.hud.input(KeyEvent(battle.Keys.KEY_LEFTMOUSE, False)))
+        self.render()
+        self.assertEqual((40, 100, 160, 300), self.hud.bounds['allies'])
+        self.assertEqual((1, 1), (panel.scaleX, panel.scaleY))
+        self.assertEqual([0, 0, .2, 0], self.hud.preset('allies', 'normalCrop'))
+
+    def test_shift_pressed_after_grabbing_edge_starts_crop(self):
+        panel = self.add('damagePanel', x=200, y=100, width=300, height=200)
+        self.hud.active = True
+        self.hud.pointer = lambda: (200, 190)
+        self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, True)
+        self.hud.handle_key(battle.Keys.KEY_LSHIFT, True)
+        self.hud.pointer = lambda: (290, 190)
+        self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, False)
+        self.render()
+        self.assertEqual((290, 100, 210, 200), self.hud.bounds['damagePanel'])
+        self.assertEqual((1, 1), (panel.scaleX, panel.scaleY))
+
+    def test_releasing_edit_key_commits_last_pointer_position(self):
+        panel = self.add('damagePanel', x=200, y=100, width=300, height=200)
+        self.hud.page.app = type(str('App'), (), {'leaveGuiControlMode': lambda *args: None})()
+        self.hud.edit_key = 184
+        self.hud.wants_alt = self.hud.active = True
+        self.hud.pointer = lambda: (200, 190)
+        self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, True)
+        self.hud.pointer = lambda: (260, 190)
+        self.assertTrue(self.hud.handle_key(184, False))
+        self.render()
+        self.assertEqual((260, 100, 240, 200), self.hud.bounds['damagePanel'])
+        self.assertAlmostEqual(.8, panel.scaleX)
+        self.assertTrue(self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, False))
 
     def click(self, key):
         self.assertTrue(self.hud.handle_key(key, True))

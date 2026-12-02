@@ -87,6 +87,7 @@ _orig_SquadMembersView_onLeavePlatoon = None
 _orig_SquadMembersView_onMinimized = None
 _orig_MembersWindow_init = None
 _orig_MembersWindow_move = None
+_orig_MembersWindow_positionChanged = None
 _orig_MembersWindow_center = None
 _orig_SelectionWindow_init = None
 _orig_SelectionWindow_move = None
@@ -284,15 +285,21 @@ def _squad_model_getter(original):
     def get_model(view):
         native = original(view)
         if native not in models:
+            properties, commands = native.__init__.im_func.func_defaults
+
             class SquadModeModel(native):
                 def __init__(self):
-                    properties, commands = native.__init__.im_func.func_defaults
                     native.__init__(self, properties + 2, commands)
 
                 def _initialize(self):
                     native._initialize(self)
-                    self._addBoolProperty('squadPlusEnabled', _is_in_hangar())
+                    self._addBoolProperty('squadPlusEnabled', _is_in_hangar(allow_pending_view=True))
                     self._addBoolProperty('squadPlusBattleButton', bool(_CONFIG.get('duplicate_battle_button_enabled', True)))
+
+                def refreshSquadPlusBattleButton(self):
+                    option = bool(_CONFIG.get('duplicate_battle_button_enabled', True))
+                    if self._getBool(properties + 1) != option:
+                        self._setBool(properties + 1, option)
 
             models[native] = SquadModeModel
         return models[native]
@@ -487,9 +494,19 @@ def _hooked_SquadMembersView_onFocusChange(self, *args, **kwargs):
         return _orig_SquadMembersView_onFocusChange(self, *args, **kwargs)
 
 
+def _refresh_members_options(view):
+    view._squadOptionsTimer = None
+    if view._quickInviteDisposed:
+        return
+    with view.viewModel.transaction() as model:
+        model.refreshSquadPlusBattleButton()
+    view._squadOptionsTimer = BigWorld.callback(0.3, lambda: _refresh_members_options(view))
+
+
 def _hooked_SquadMembersView_onLoading(self, *args, **kwargs):
     self._quickInviteDisposed = False
     self._quickInvitePending = False
+    self._squadOptionsTimer = None
     if _orig_SquadMembersView_onLoading is not None:
         _orig_SquadMembersView_onLoading(self, *args, **kwargs)
     if not _is_in_hangar():
@@ -501,6 +518,7 @@ def _hooked_SquadMembersView_onLoading(self, *args, **kwargs):
     except Exception:
         pass
     _subscribe_quick_friend_events(self)
+    _refresh_members_options(self)
 
 
 def _hooked_WelcomeView_onLoading(self, *args, **kwargs):
@@ -546,6 +564,10 @@ def _hooked_WelcomeView_removeListeners(self):
 
 def _hooked_SquadMembersView_removeListeners(self):
     self._quickInviteDisposed = True
+    timer = getattr(self, '_squadOptionsTimer', None)
+    if timer is not None:
+        self._squadOptionsTimer = None
+        BigWorld.cancelCallback(timer)
     _unsubscribe_quick_friend_events(self)
     if _orig_SquadMembersView_removeListeners is not None:
         _orig_SquadMembersView_removeListeners(self)
@@ -842,6 +864,7 @@ _HANGAR_DEBUG_LAST = None
 _UI_FREE_RETRIES = 0
 _HANGAR_WAIT_RETRIES = 0
 _HANGAR_WAIT_MAX_RETRIES = 12
+_WINDOW_READY_RETRIES = 0
 _STANDARD_HANGAR_ALIASES = ('hangar',)
 
 
@@ -902,18 +925,18 @@ def _has_fullscreen_window():
         return False
 
 
-def _is_in_hangar():
+def _is_in_hangar(allow_pending_view=False):
     try:
         if not _is_any_hangar_state():
             _hangar_debug('lsm')
             return False
 
         sub_alias = _get_sub_view_alias()
-        if sub_alias is None:
+        if sub_alias is None and not allow_pending_view:
             _hangar_debug('no_sub_view')
             return False
 
-        if str(sub_alias).lower() not in _STANDARD_HANGAR_ALIASES:
+        if sub_alias is not None and str(sub_alias).lower() not in _STANDARD_HANGAR_ALIASES:
             _hangar_debug('alias=%s' % sub_alias)
             return False
 
@@ -1182,8 +1205,20 @@ def _run_scheduled_visibility():
     _update_visibility()
 
 
+def _squad_window_waiting(controller, layout):
+    from frameworks.wulf import WindowStatus
+
+    get_view = getattr(controller, '_PlatoonController__getView', None)
+    view = get_view(layout) if get_view is not None else None
+    is_current = getattr(controller, '_PlatoonController__isViewProperPrbType', None)
+    if view is None or (is_current is not None and not is_current(view)):
+        return False
+    window = view.getParentWindow()
+    return window is not None and (window.windowStatus != WindowStatus.LOADED or not window.isReady)
+
+
 def _update_visibility():
-    global _UI_FREE_RETRIES, _HANGAR_WAIT_RETRIES
+    global _UI_FREE_RETRIES, _HANGAR_WAIT_RETRIES, _WINDOW_READY_RETRIES
     if not _CONFIG.get('enabled', True):
         return
     try:
@@ -1198,7 +1233,7 @@ def _update_visibility():
         in_hangar = _is_in_hangar()
 
         if not in_hangar:
-            _UI_FREE_RETRIES = 0
+            _UI_FREE_RETRIES = _WINDOW_READY_RETRIES = 0
             if (not _is_any_hangar_state() or _has_fullscreen_window()) and platoonCtrl.isAnyPlatoonUIShown():
                 platoonCtrl.destroyUI(hideOnly=True)
             _wait_for_hangar_view()
@@ -1206,7 +1241,6 @@ def _update_visibility():
 
         _HANGAR_WAIT_RETRIES = 0
 
-        # Event promos can block hangar setup after login — 2026-10-15
         busy = _hangar_ui_busy_reason()
         if busy and _UI_FREE_RETRIES < 5:
             _UI_FREE_RETRIES += 1
@@ -1218,27 +1252,29 @@ def _update_visibility():
 
         _UI_FREE_RETRIES = 0
 
-        if not platoonCtrl.isInPlatoon():
-            if not _CONFIG.get('keep_window_open', True):
-                return
-            from gui.impl.lobby.platoon.platoon_config import EPlatoonLayout
-            show_window = getattr(platoonCtrl, '_PlatoonController__showWindow', None)
-            if show_window is not None:
-                show_window(EPlatoonLayout.WELCOME)
-            BigWorld.callback(0.2, _sync_solo_mode_to_views)
+        in_platoon = platoonCtrl.isInPlatoon()
+        if (not _CONFIG.get('keep_window_open', True) or (in_platoon and _USER_CLOSED_WINDOW)
+                or platoonCtrl.isAnyPlatoonUIShown()):
+            _WINDOW_READY_RETRIES = 0
             return
 
-        if platoonCtrl.isInPlatoon() and _CONFIG.get('keep_window_open', True):
-            if not _USER_CLOSED_WINDOW and not platoonCtrl.isAnyPlatoonUIShown():
-                from gui.impl.lobby.platoon.platoon_config import EPlatoonLayout
-                from frameworks.wulf import WindowStatus
-                membersView = getattr(platoonCtrl, '_PlatoonController__getView', lambda x: None)(EPlatoonLayout.MEMBER)
-                if membersView is not None:
-                    wnd = membersView.getParentWindow()
-                    if wnd is not None and (getattr(wnd, 'windowStatus', None) != WindowStatus.LOADED or not wnd.isReady):
-                        return
-                platoonCtrl.evaluateVisibility(toggleUI=False)
-                BigWorld.callback(0.2, _sync_solo_mode_to_views)
+        from gui.impl.lobby.platoon.platoon_config import EPlatoonLayout
+
+        desired = EPlatoonLayout.MEMBER if in_platoon else EPlatoonLayout.WELCOME
+        if _squad_window_waiting(platoonCtrl, desired):
+            if _WINDOW_READY_RETRIES < _HANGAR_WAIT_MAX_RETRIES:
+                _WINDOW_READY_RETRIES += 1
+                _schedule_visibility_check(0.25)
+            return
+
+        _WINDOW_READY_RETRIES = 0
+        if in_platoon:
+            platoonCtrl.evaluateVisibility(toggleUI=False)
+        else:
+            show_window = getattr(platoonCtrl, '_PlatoonController__showWindow', None)
+            if show_window is not None:
+                show_window(desired)
+        BigWorld.callback(0.2, _sync_solo_mode_to_views)
     except Exception:
         LOG_CURRENT_EXCEPTION()
 
@@ -1333,6 +1369,15 @@ def _hooked_MembersWindow_move(self, x, y):
     if _orig_MembersWindow_move:
         _orig_MembersWindow_move(self, x, y)
 
+
+def _hooked_MembersWindow_positionChanged(self, x, y):
+    _orig_MembersWindow_positionChanged(self, x, y)
+    if _IS_SETTING_WINDOW_POS or not self.isReady or not _is_in_hangar():
+        return
+    if _CONFIG.get('fixed_window_pos', False):
+        _apply_platoon_window_position(self, is_create_btn=False)
+        return
+    scale = _window_scale()
     _CONFIG['window_pos_x'] = int(x / scale)
     _CONFIG['window_pos_y'] = int(y / scale)
     _save_config_later()
@@ -1523,6 +1568,12 @@ def _clear_solo_invites():
     _PENDING_SOLO_INVITES = []
 
 
+def _solo_platoon_is_full(arena_dp):
+    player = arena_dp.getVehicleInfo(arena_dp.getPlayerVehicleID())
+    return bool(player and player.prebattleID and
+                arena_dp.getVehiclesCountInPrebattle(player.team, player.prebattleID) >= 3)
+
+
 def _try_start_solo_mode_invites():
     global _PENDING_SOLO_INVITES, _SOLO_INVITE_CALLBACK_ID
     if not _SOLO_MODE_ENABLED or not _battle_features_enabled():
@@ -1541,17 +1592,8 @@ def _try_start_solo_mode_invites():
         if arenaDP is None:
             return
 
-        try:
-            playerVehID = arenaDP.getPlayerVehicleID()
-            playerVInfo = arenaDP.getVehicleInfo(playerVehID)
-            if playerVInfo and playerVInfo.isSquadMan():
-                squadID = getattr(playerVInfo, 'squadIndex', 0)
-                if squadID > 0:
-                    squad_count = sum(1 for v in arenaDP.getVehiclesInfoIterator() if getattr(v, 'squadIndex', 0) == squadID)
-                    if squad_count >= 3:
-                        return
-        except Exception:
-            pass
+        if _solo_platoon_is_full(arenaDP):
+            return
 
         queued_veh_ids = set(vehID for (vehID, _) in _PENDING_SOLO_INVITES)
         for vInfo in arenaDP.getAllyVehiclesInfoIterator():
@@ -1602,19 +1644,10 @@ def _process_next_solo_invite():
             _clear_solo_invites()
             return
 
-        try:
-            playerVehID = arenaDP.getPlayerVehicleID()
-            playerVInfo = arenaDP.getVehicleInfo(playerVehID)
-            if playerVInfo and playerVInfo.isSquadMan():
-                squadID = getattr(playerVInfo, 'squadIndex', 0)
-                if squadID > 0:
-                    squad_count = sum(1 for v in arenaDP.getVehiclesInfoIterator() if getattr(v, 'squadIndex', 0) == squadID)
-                    if squad_count >= 3:
-                        LOG_NOTE('[PlatoonAutoStart] Squad is full (3 members), stopping solo mode invites')
-                        _clear_solo_invites()
-                        return
-        except Exception:
-            pass
+        if _solo_platoon_is_full(arenaDP):
+            LOG_NOTE('[PlatoonAutoStart] Squad is full (3 members), stopping solo mode invites')
+            _clear_solo_invites()
+            return
 
         invitations = getattr(sessionProvider, 'invitations', None)
 
@@ -1811,6 +1844,7 @@ def init():
     global _orig_SquadMembersView_onLeavePlatoon
     global _orig_SquadMembersView_onMinimized
     global _orig_MembersWindow_init, _orig_MembersWindow_move, _orig_MembersWindow_center
+    global _orig_MembersWindow_positionChanged
     global _orig_SelectionWindow_init, _orig_SelectionWindow_move, _orig_SelectionWindow_center
     global _orig_SquadMembersView_updateButtons, _orig_WelcomeView_initButtons, _orig_WelcomeView_removeListeners
     global _orig_SquadMembersView_onSwitchReady
@@ -1906,6 +1940,8 @@ def init():
     _orig_MembersWindow_move = getattr(MembersWindow, 'move', None)
     if _orig_MembersWindow_move:
         MembersWindow.move = _hooked_MembersWindow_move
+    _orig_MembersWindow_positionChanged = MembersWindow._cPositionChanged
+    MembersWindow._cPositionChanged = _hooked_MembersWindow_positionChanged
 
     _orig_MembersWindow_center = getattr(MembersWindow, 'center', None)
     if _orig_MembersWindow_center:
@@ -1981,6 +2017,7 @@ def fini():
     global _orig_SquadMembersView_onLeavePlatoon
     global _orig_SquadMembersView_onMinimized
     global _orig_MembersWindow_init, _orig_MembersWindow_move, _orig_MembersWindow_center
+    global _orig_MembersWindow_positionChanged
     global _orig_SelectionWindow_init, _orig_SelectionWindow_move, _orig_SelectionWindow_center
     global _orig_SquadMembersView_updateButtons, _orig_WelcomeView_initButtons, _orig_WelcomeView_removeListeners
     global _orig_SquadMembersView_onSwitchReady
@@ -2089,6 +2126,8 @@ def fini():
         MembersWindow.__init__ = _orig_MembersWindow_init
     if _orig_MembersWindow_move is not None:
         MembersWindow.move = _orig_MembersWindow_move
+    if _orig_MembersWindow_positionChanged is not None:
+        MembersWindow._cPositionChanged = _orig_MembersWindow_positionChanged
     if _orig_MembersWindow_center is not None:
         MembersWindow.center = _orig_MembersWindow_center
     if _orig_SelectionWindow_init is not None:

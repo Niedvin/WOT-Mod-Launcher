@@ -29,7 +29,7 @@ except ImportError:
         return default
 
 
-VERSION = '1.2.3'
+VERSION = '1.2.4'
 _MODES = ('arcade', 'sniper', 'dualgun', 'twinGun')
 _DEATH_MODES = ('postmortem', 'deathfreecam', 'respawn', 'killcam', 'lookAtKiller')
 _RAY_LENGTH = 100000.0
@@ -111,7 +111,8 @@ def _clear_target_lock(handler):
 
 
 def _can_control(avatar):
-    if BigWorld.player() is not avatar or BattleReplay.g_replayCtrl.isPlaying:
+    if (not isinstance(avatar, PlayerAvatar) or BigWorld.player() is not avatar
+            or BattleReplay.g_replayCtrl.isPlaying):
         return False
     if not avatar.isOnArena or avatar.isObserver():
         return False

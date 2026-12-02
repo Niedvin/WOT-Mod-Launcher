@@ -24,8 +24,8 @@ from helpers import dependency
 from skeletons.gui.shared import IItemsCache
 
 
-VERSION = '1.0.1'
-GAME_VERSION = '2.4.2.0'
+VERSION = '1.0.2'
+GAME_VERSION = '2.4.2.1'
 REGULAR = (Detection.RAYTRACE, Detection.RECON, Detection.FORCED, Detection.STEALTH_RADAR)
 SCAN = Detection.SIGHT_POINTER_IN_SECTOR
 ISPS_SPOT = Detection.SIGHT_POINTER_DETECTION

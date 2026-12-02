@@ -3,7 +3,7 @@
   "dir": "bui_customizer",
   "id": "ua.bui_customizer",
   "title": "BUI Customizer",
-  "version": "1.0.8",
+  "version": "1.0.15",
   "author": "Niedvin",
   "description": "Move and resize battle HUD panels and dock team lists at the top.",
   "default_checked": false,
@@ -17,7 +17,7 @@
     ],
     "outputs": [
       {
-        "to": "build/mods/{ver}/ua.bui_customizer_1.0.8.wotmod"
+        "to": "build/mods/{ver}/ua.bui_customizer_1.0.15.wotmod"
       }
     ]
   },
@@ -26,8 +26,8 @@
   ],
   "files": [
     {
-      "source": "build/mods/{ver}/ua.bui_customizer_1.0.8.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.bui_customizer_1.0.8.wotmod"
+      "source": "build/mods/{ver}/ua.bui_customizer_1.0.15.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.bui_customizer_1.0.15.wotmod"
     }
   ],
   "obsolete": [
@@ -38,7 +38,14 @@
     "ua.bui_customizer_1.0.4.wotmod",
     "ua.bui_customizer_1.0.5.wotmod",
     "ua.bui_customizer_1.0.6.wotmod",
-    "ua.bui_customizer_1.0.7.wotmod"
+    "ua.bui_customizer_1.0.7.wotmod",
+    "ua.bui_customizer_1.0.8.wotmod",
+    "ua.bui_customizer_1.0.9.wotmod",
+    "ua.bui_customizer_1.0.10.wotmod",
+    "ua.bui_customizer_1.0.11.wotmod",
+    "ua.bui_customizer_1.0.12.wotmod",
+    "ua.bui_customizer_1.0.13.wotmod",
+    "ua.bui_customizer_1.0.14.wotmod"
   ],
-  "changes": "Пропорційна зміна розміру списків команд і спорядження, обрізання за Alt+Shift, скидання позиції через ПКМ та винесення панелей за межі екрана до 85% їхньої площі."
+  "changes": "Shift із натискання миші або після захоплення краю починає обрізання. Відпускання клавіші редагування зберігає кінцеву позицію."
 }

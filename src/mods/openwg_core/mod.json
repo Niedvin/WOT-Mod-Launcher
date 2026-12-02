@@ -4,10 +4,10 @@
   "id": "openwg",
   "required": true,
   "title": "OpenWG Core & Fixes",
-  "version": "1.9.0",
+  "version": "1.9.0.2",
   "author": "OpenWG Team",
   "description": "Набір бібліотек OpenWG: виправлення відображення післябойових результатів, реплеїв та підтримка GameFace інтерфейсу.",
-  "changes": "Оновлення виправлень післябойових результатів, реплеїв та GameFace.",
+  "changes": "Відповіді й відкладені запити минулої сесії не зачіпають результати нового входу.",
   "default_checked": true,
   "clean_patterns": [
     "net.openwg/net.openwg.fix.*.wotmod",
@@ -18,12 +18,30 @@
     "Пакет бібліотек OpenWG: виправлення кешу післябойових результатів, реплеїв та підтримка GameFace."
   ],
   "build": {
-    "kind": "prebuilt"
+    "kind": "script",
+    "commands": [
+      [
+        "python",
+        "src/mods/openwg_core/build.py"
+      ]
+    ],
+    "outputs": [
+      {
+        "to": "build/mods/{ver}/net.openwg/net.openwg.fix.battleresultscache_1.9.0.2.wotmod"
+      }
+    ],
+    "test_commands": [
+      [
+        "py27",
+        "-B",
+        "src/mods/openwg_core/test_cache.py"
+      ]
+    ]
   },
   "files": [
     {
-      "source": "mods/{ver}/net.openwg/net.openwg.fix.battleresultscache_1.9.0.wotmod",
-      "target": "game_files/mods/_VERSION_/net.openwg/net.openwg.fix.battleresultscache_1.9.0.wotmod"
+      "source": "build/mods/{ver}/net.openwg/net.openwg.fix.battleresultscache_1.9.0.2.wotmod",
+      "target": "game_files/mods/_VERSION_/net.openwg/net.openwg.fix.battleresultscache_1.9.0.2.wotmod"
     },
     {
       "source": "mods/{ver}/net.openwg/net.openwg.fix.battleresultsreplays_1.1.0.wotmod",
@@ -51,5 +69,8 @@
       "repo": "openwg/wot.fix.battleresultsreplays"
     }
   ],
-  "obsolete": []
+  "obsolete": [
+    "net.openwg/net.openwg.fix.battleresultscache_1.9.0.wotmod",
+    "net.openwg/net.openwg.fix.battleresultscache_1.9.0.1.wotmod"
+  ]
 }

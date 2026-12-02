@@ -1,6 +1,6 @@
 # Building the Niedvin modpack
 
-Build with a World of Tanks EU 2.4.2 installation and the game closed. Use `source-map.json` to map source files to the game folder. Back up existing files before copying over them.
+Build with a World of Tanks EU 2.4.2.1 installation and the game closed. Use `source-map.json` to map source files to the game folder. Back up existing files before copying over them.
 
 Build the in-game manager with x64 Python 2.7 available at `py27_dist/python.exe` and Python 3.12 on PATH. From the game root:
 

@@ -10,7 +10,7 @@ import zipfile
 from mono_build import build as build_mono, game_version, MEMBER, ROOT
 
 WORK = Path(__file__).resolve().parent
-VERSION = '1.2.7'
+VERSION = '1.2.9'
 MOD_ID = 'ua.research_button'
 MOD_NAME = '%s_%s.wotmod' % (MOD_ID, VERSION)
 ENTRY = 'res/scripts/client/gui/mods/mod_research_button.pyc'
@@ -57,6 +57,10 @@ def main(install=False):
         config = directory / 'config.json'
         if config != live_config or not config.exists():
             config.write_bytes(config_data)
+    build_sources = ROOT / 'build/research_button'
+    build_sources.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, build_sources / source.name)
+    shutil.copy2(source.with_suffix('.pyc'), build_sources / source.with_suffix('.pyc').name)
     info_path = STAGING / 'info.json'
     metadata = json.loads((WORK / 'mod.json').read_text(encoding='utf-8'))
     info = json.loads(info_path.read_text(encoding='utf-8-sig')) if info_path.is_file() else {}

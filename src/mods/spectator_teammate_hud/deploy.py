@@ -4,16 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import struct
 import subprocess
 import zipfile
+from build import MOD_NAME, ROOT, SOURCE as SOURCE_DIRECTORY, VERSION, get_game_version
 
-ROOT = Path(__file__).resolve().parents[2]
-VERSION = '1.0.13'
-NAME = 'ua.spectator_teammate_hud_%s.wotmod' % VERSION
-SOURCE = ROOT / 'scratch/spectator_hud' / NAME
+SOURCE = SOURCE_DIRECTORY / MOD_NAME
 
 
 def digest(path):
@@ -42,8 +39,8 @@ def deploy(target, expected_sha256=None, report=None):
         result = {'state': 'waiting_for_game_exit', 'version': VERSION}
         write_report(report, result)
         return result
-    version = re.search(r'v\.(\d+\.\d+\.\d+\.\d+)', (target / 'version.xml').read_text(encoding='utf-8'))
-    if not version or version.group(1) != '2.4.1.1':
+    version = get_game_version(target)
+    if version != get_game_version():
         raise ValueError('Unexpected game version')
     source_hash = digest(SOURCE)
     if expected_sha256 and source_hash.lower() != expected_sha256.lower():
@@ -53,13 +50,13 @@ def deploy(target, expected_sha256=None, report=None):
         assert all(info.compress_type == zipfile.ZIP_STORED for info in package.infolist())
         assert ('<version>%s</version>' % VERSION).encode('ascii') in package.read('meta.xml')
         assert struct.unpack('<H', package.read('res/scripts/client/gui/mods/mod_spectator_teammate_hud.pyc')[:2])[0] == 62211
-    directory = target / 'mods' / version.group(1)
+    directory = target / 'mods' / version
     directory.mkdir(parents=True, exist_ok=True)
     old = list(directory.glob('ua.spectator_teammate_hud_*.wotmod'))
     unrelated = {path.relative_to(target).as_posix(): digest(path) for path in (target / 'mods').rglob('*.wotmod') if path not in old}
     config = target / 'mods/configs/spectator_teammate_hud/config.json'
     config_hash = digest(config) if config.exists() else None
-    destination = directory / NAME
+    destination = directory / MOD_NAME
     if len(old) == 1 and old[0] == destination and digest(destination) == source_hash:
         result = {'state': 'installed', 'version': VERSION, 'sha256': source_hash, 'config_preserved': True, 'already_installed': True}
         write_report(report, result)
@@ -71,7 +68,7 @@ def deploy(target, expected_sha256=None, report=None):
         assert digest(path) == digest(backup / path.name)
     if config.exists():
         shutil.copy2(config, backup / 'config.json')
-    temporary = directory / ('.' + NAME + '.installing')
+    temporary = directory / ('.' + MOD_NAME + '.installing')
     shutil.copy2(SOURCE, temporary)
     assert digest(temporary) == source_hash
     moved = []
@@ -86,7 +83,7 @@ def deploy(target, expected_sha256=None, report=None):
             moved.append(path)
         os.replace(temporary, destination)
         assert digest(destination) == source_hash
-        assert [path.name for path in directory.glob('ua.spectator_teammate_hud_*.wotmod')] == [NAME]
+        assert [path.name for path in directory.glob('ua.spectator_teammate_hud_*.wotmod')] == [MOD_NAME]
         assert (digest(config) if config.exists() else None) == config_hash
         assert all(digest(target / rel) == value for rel, value in unrelated.items())
     except Exception:

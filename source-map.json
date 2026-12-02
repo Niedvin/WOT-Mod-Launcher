@@ -55,6 +55,7 @@
     "src/mods/early_spot/build.py": "scratch/early_spot/build.py",
     "src/mods/early_spot/test_early_spot.py": "scratch/early_spot/test_early_spot.py",
     "src/mods/early_spot/meta.xml": "scratch/early_spot/meta.xml",
-    "src/mods/early_spot/mod.json": "scratch/early_spot/mod.json"
+    "src/mods/early_spot/mod.json": "scratch/early_spot/mod.json",
+    "src/mods/mod_manager/bindings.py": "mod_manager/bindings.py"
   }
 }

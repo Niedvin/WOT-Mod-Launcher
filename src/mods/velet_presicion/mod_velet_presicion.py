@@ -230,7 +230,7 @@ def _wrap_marker_animation(original):
         duration = _state['animation'] or relaxTime
         if (_hooks and isinstance(marker, _spg_marker_class) and duration >= _MIN_ANIMATION
                 and marker._gunMarkerType == GUN_MARKER_TYPE.CLIENT
-                and not getattr(marker._gunRotator, 'showServerMarker', False)):
+                and marker._gunRotator is not None and _use_local_tick(marker._gunRotator)):
             view = BigWorld.camera()
             if view is not None:
                 animation = marker._dataProvider.positionMatrixProvider
@@ -451,7 +451,7 @@ def init():
         _hooks.append((owner, name, owner.__dict__.get(name, _MISSING), wrap(original)))
     for owner, name, original, wrapper in _hooks:
         setattr(owner, name, wrapper)
-    LOG_NOTE('[Velet Presicion] 1.0.8 marker display active')
+    LOG_NOTE('[Velet Presicion] 1.0.9 marker display active')
 
 
 def fini():

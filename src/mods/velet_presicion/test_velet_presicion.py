@@ -442,6 +442,19 @@ class PrecisionTest(unittest.TestCase):
         SIMULATION.run(90)
         self.assertEqual(len(rotator.local), 6)
 
+    def test_artillery_keeps_native_animation_when_smoothing_is_out_of_scope(self):
+        rotator = VehicleGunRotator(SIMULATION, mode='strategic')
+        for config, replay, observer in (
+                ('{"artillery": true}', True, False),
+                ('{"artillery": false}', False, False),
+                ('{"artillery": true}', False, True)):
+            self._write_config(config)
+            REPLAY.g_replayCtrl.isPlaying = replay
+            rotator._avatar.inputHandler.isObserverFPV = observer
+            marker = SPGGunMarkerController(Point(5.0, 10.0))
+            marker._updateMatrixProvider(Matrix(Point(6.0, 10.0)), 0.1)
+            self.assertEqual(len(marker._dataProvider.positionMatrixProvider.keyframes), 2)
+
     def test_target_lock_ticks_with_frames(self):
         rotator = VehicleGunRotator(SIMULATION)
         rotator._avatar.inputHandler.getAimingMode = lambda setting: True

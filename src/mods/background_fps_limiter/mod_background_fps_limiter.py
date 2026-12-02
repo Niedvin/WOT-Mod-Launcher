@@ -7,7 +7,7 @@ import BigWorld
 from PlayerEvents import g_playerEvents
 from debug_utils import LOG_NOTE, LOG_CURRENT_EXCEPTION
 
-_MOD_VERSION = '1.0.8'
+_MOD_VERSION = '1.0.10'
 _CONFIG_DIR = os.path.abspath(os.path.join('mods', 'configs', 'background_fps_limiter'))
 _CONFIG_PATH = os.path.join(_CONFIG_DIR, 'config.json')
 
@@ -117,6 +117,7 @@ _watchdog_id = None
 _generation = 0
 _last_limit = None
 _applied_limit = None
+_entering_battle = False
 
 
 def _load_config():
@@ -157,14 +158,14 @@ def _is_window_focused():
 
 def _is_in_battle():
     from Avatar import PlayerAvatar
-    # isOnArena is false during loading, countdown and post-battle — 2026-11-12
-    return isinstance(BigWorld.player(), PlayerAvatar)
+    # isOnArena excludes loading, countdown and post-battle — 2026-11-12
+    return _entering_battle or isinstance(BigWorld.player(), PlayerAvatar)
 
 
 def _focused_limit():
     try:
         value = int(_CONFIG.get('focused_fps', _FOCUSED_FPS_DEFAULT))
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         value = _FOCUSED_FPS_DEFAULT
     return max(_FOCUSED_FPS_MIN, min(_FOCUSED_FPS_MAX, value))
 
@@ -172,7 +173,7 @@ def _focused_limit():
 def _background_limit():
     try:
         target = int(_CONFIG.get('target_fps', 5))
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         target = 5
     return max(1, min(30, target))
 
@@ -209,11 +210,32 @@ def _update_fps_limit(focused=None):
         LOG_NOTE('[BackgroundFpsLimiter] Frame rate limit -> %s' % ('off' if limit == 0 else '%d FPS' % limit))
 
 
-def _on_avatar_become_player(*args, **kwargs):
+def _apply_context_limit(*args, **kwargs):
     try:
         _update_fps_limit()
     except Exception:
         LOG_CURRENT_EXCEPTION()
+
+
+def _on_arena_created(*args):
+    global _entering_battle
+    _entering_battle = True
+    _apply_context_limit()
+
+
+def _on_return_to_account(*args):
+    global _entering_battle
+    _entering_battle = False
+    _apply_context_limit()
+
+
+_CONTEXT_EVENTS = (
+    ('onArenaCreated', _on_arena_created),
+    ('onAvatarBecomePlayer', _apply_context_limit),
+    ('onArenaJoinFailure', _on_return_to_account),
+    ('onAccountBecomePlayer', _on_return_to_account),
+    ('onDisconnected', _on_return_to_account),
+)
 
 
 def _cancel_tick():
@@ -288,12 +310,12 @@ def _on_settings_changed(linkage, new_settings):
     if 'target_fps' in new_settings:
         try:
             _CONFIG['target_fps'] = max(1, min(30, int(new_settings['target_fps'])))
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             pass
     if 'focused_fps' in new_settings:
         try:
             _CONFIG['focused_fps'] = max(_FOCUSED_FPS_MIN, min(_FOCUSED_FPS_MAX, int(new_settings['focused_fps'])))
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             pass
     if 'enable_in_hangar' in new_settings:
         _CONFIG['enable_in_hangar'] = bool(new_settings['enable_in_hangar'])
@@ -358,7 +380,8 @@ def _init_mods_settings(gen):
 def init():
     global _watchdog_id
     _load_config()
-    g_playerEvents.onAvatarBecomePlayer += _on_avatar_become_player
+    for event, handler in _CONTEXT_EVENTS:
+        getattr(g_playerEvents, event).__iadd__(handler)
     gen = _generation
     BigWorld.callback(0.1, lambda: _init_mods_settings(gen))
     _schedule_tick(_TICK_INTERVAL)
@@ -367,11 +390,13 @@ def init():
 
 
 def fini():
-    global _generation, _last_limit, _applied_limit
+    global _generation, _last_limit, _applied_limit, _entering_battle
     _generation += 1
     _cancel_tick()
     _cancel_watchdog()
-    g_playerEvents.onAvatarBecomePlayer -= _on_avatar_become_player
+    for event, handler in _CONTEXT_EVENTS:
+        getattr(g_playerEvents, event).__isub__(handler)
+    _entering_battle = False
     try:
         if _applied_limit is not None:
             BigWorld.wg_setMaxFrameRate(_NATIVE_FPS_LIMIT)

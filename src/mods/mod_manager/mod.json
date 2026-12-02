@@ -3,7 +3,7 @@
   "dir": "mod_manager",
   "id": "ua.mod_manager",
   "title": "Niedvin Mod Manager",
-  "version": "1.1.10",
+  "version": "1.1.11",
   "author": "Niedvin",
   "description": "In-game mod settings and package switches.",
   "required": true,
@@ -21,7 +21,7 @@
     ],
     "outputs": [
       {
-        "to": "build/mod_manager/ua.mod_manager_1.1.10.wotmod"
+        "to": "build/mod_manager/ua.mod_manager_1.1.11.wotmod"
       }
     ],
     "test_commands": [
@@ -35,8 +35,8 @@
   },
   "files": [
     {
-      "source": "build/mod_manager/ua.mod_manager_1.1.10.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.mod_manager_1.1.10.wotmod"
+      "source": "build/mod_manager/ua.mod_manager_1.1.11.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.mod_manager_1.1.11.wotmod"
     }
   ],
   "obsolete": [
@@ -51,5 +51,5 @@
     "ua.mod_manager_1.1.8.wotmod",
     "ua.mod_manager_1.1.9.wotmod"
   ],
-  "changes": "Додано налаштування Early Spot; очищення пошуку та стабільніший список модів."
+  "changes": "Інтерфейс менеджера зібрано з файлів 2.4.2.1. Окремі ліміти OpenWG підписані в налаштуваннях."
 }

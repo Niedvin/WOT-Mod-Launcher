@@ -1,5 +1,7 @@
 import ast
 import os
+import sys
+import types
 import unittest
 
 
@@ -80,6 +82,151 @@ class SquadModesTest(unittest.TestCase):
         namespace['_orig_PlatoonController_evaluateVisibility'] = lambda view, toggleUI: toggleUI
         self.assertEqual(namespace[focus](object(), {'closeFriendList': True}), {'closeFriendList': True})
         self.assertTrue(namespace[visible](object(), True))
+
+    def test_native_position_change_keeps_locked_window_and_saves_unlocked_window(self):
+        name = '_hooked_MembersWindow_positionChanged'
+        namespace = load_functions(name)
+        moves = []
+        config = {'fixed_window_pos': True}
+        window = type('Window', (), {'isReady': True})()
+        namespace.update(
+            _orig_MembersWindow_positionChanged=lambda view, x, y: moves.append((x, y)),
+            _CONFIG=config,
+            _IS_SETTING_WINDOW_POS=False,
+            _is_in_hangar=lambda: True,
+            _apply_platoon_window_position=lambda view, is_create_btn: moves.append('anchored'),
+            _window_scale=lambda: 2.0,
+            _save_config_later=lambda: moves.append('save'),
+        )
+        namespace[name](window, 300, 400)
+        self.assertEqual([(300, 400), 'anchored'], moves)
+        config['fixed_window_pos'] = False
+        namespace[name](window, 320, 460)
+        self.assertEqual((160, 230), (config['window_pos_x'], config['window_pos_y']))
+        self.assertEqual([(320, 460), 'save'], moves[-2:])
+        namespace['_IS_SETTING_WINDOW_POS'] = True
+        namespace[name](window, 350, 490)
+        self.assertEqual((350, 490), moves[-1])
+        self.assertEqual((160, 230), (config['window_pos_x'], config['window_pos_y']))
+
+    def test_solo_invite_capacity_uses_native_team_and_platoon(self):
+        name = '_solo_platoon_is_full'
+        scope = load_functions(name)
+        self.calls = []
+        player = type('Vehicle', (), {'team': 1, 'prebattleID': 55})()
+
+        class Arena(object):
+            count = 2
+            def getPlayerVehicleID(self):
+                return 6
+            def getVehicleInfo(self, vehicle_id):
+                return player
+            def getVehiclesCountInPrebattle(inner, team, prebattle_id):
+                self.calls.append((team, prebattle_id))
+                return inner.count
+
+        arena = Arena()
+        self.assertFalse(scope[name](arena))
+        arena.count = 3
+        self.assertTrue(scope[name](arena))
+        player.prebattleID = 0
+        self.assertFalse(scope[name](arena))
+        self.assertEqual([(1, 55), (1, 55)], self.calls)
+
+
+class SquadVisibilityTest(unittest.TestCase):
+    def setUp(self):
+        self.modules = dict(sys.modules)
+        self.layouts = type('Layouts', (), {'WELCOME': 1, 'MEMBER': 2})
+        self.status = type('WindowStatus', (), {'LOADING': 1, 'LOADED': 2})
+        for name in ('helpers', 'skeletons', 'skeletons.gui', 'skeletons.gui.game_control',
+                     'gui', 'gui.impl', 'gui.impl.lobby', 'gui.impl.lobby.platoon',
+                     'gui.impl.lobby.platoon.platoon_config', 'frameworks', 'frameworks.wulf'):
+            module = sys.modules[name] = types.ModuleType(name)
+            module.__path__ = []
+        sys.modules['gui.impl.lobby.platoon.platoon_config'].EPlatoonLayout = self.layouts
+        sys.modules['frameworks.wulf'].WindowStatus = self.status
+        sys.modules['skeletons.gui.game_control'].IPlatoonController = object()
+
+    def tearDown(self):
+        for name in set(sys.modules) - set(self.modules):
+            sys.modules.pop(name, None)
+        sys.modules.update(self.modules)
+
+    def check_window_load(self, in_platoon, target):
+        namespace = load_functions('_update_visibility', '_squad_window_waiting')
+        namespace.update(_CONFIG={'keep_window_open': True},
+                         _get_sub_view_alias=lambda: 'hangar',
+                         _is_any_hangar_state=lambda: True,
+                         _is_in_hangar=lambda: True,
+                         _squad_features_enabled=lambda: True,
+                         _hangar_ui_busy_reason=lambda: None,
+                         LOG_CURRENT_EXCEPTION=lambda: self.fail(str(sys.exc_info()[1])),
+                         _USER_CLOSED_WINDOW=False,
+                         _sync_solo_mode_to_views=lambda: None,
+                         _UI_FREE_RETRIES=0, _HANGAR_WAIT_RETRIES=0,
+                         _WINDOW_READY_RETRIES=0, _HANGAR_WAIT_MAX_RETRIES=12)
+        window = type('Window', (), {'windowStatus': self.status.LOADING, 'isReady': False})()
+        view = type('View', (), {'getParentWindow': lambda self: window})()
+        shows, retries = [], []
+        controller = type('Controller', (), {})()
+        controller.isInPlatoon = lambda: in_platoon
+        controller.isAnyPlatoonUIShown = lambda: bool(shows)
+        controller._PlatoonController__getView = lambda layout: view if layout == target else None
+        controller._PlatoonController__isViewProperPrbType = lambda value: value is view
+        controller._PlatoonController__showWindow = shows.append
+        controller.evaluateVisibility = lambda toggleUI: shows.append(target)
+        sys.modules['helpers'].dependency = type('Dependency', (), {'instance': lambda self, kind: controller})()
+        namespace['_schedule_visibility_check'] = retries.append
+        namespace['BigWorld'] = type('World', (), {'callback': lambda *args: None})()
+        update = namespace['_update_visibility']
+        update()
+        self.assertEqual([], shows)
+        self.assertEqual(1, len(retries))
+        window.windowStatus = self.status.LOADED
+        update()
+        self.assertEqual([], shows)
+        window.isReady = True
+        update()
+        update()
+        self.assertEqual([target], shows)
+
+    def test_welcome_appears_once_the_game_finishes_loading_it(self):
+        self.check_window_load(False, self.layouts.WELCOME)
+
+    def test_members_window_is_retried_after_returning_to_hangar(self):
+        self.check_window_load(True, self.layouts.MEMBER)
+
+    def test_pending_subview_is_allowed_only_for_preparing_the_squad_model(self):
+        namespace = load_functions('_is_in_hangar', '_squad_model_getter')
+        namespace.update(_is_any_hangar_state=lambda: True,
+                         _get_sub_view_alias=lambda: None,
+                         _squad_features_enabled=lambda: True,
+                         _has_fullscreen_window=lambda: False,
+                         _hangar_debug=lambda gate: None,
+                         _CONFIG={},
+                         _STANDARD_HANGAR_ALIASES=('hangar',))
+
+        class NativeModel(object):
+            def __init__(self, properties=0, commands=0):
+                self.options = {}
+
+            def _initialize(self):
+                pass
+
+            def _addBoolProperty(self, name, enabled):
+                self.options[name] = enabled
+
+        self.assertFalse(namespace['_is_in_hangar']())
+        model_type = namespace['_squad_model_getter'](lambda view: NativeModel)(None)
+        model = model_type()
+        model._initialize()
+        self.assertTrue(model.options['squadPlusEnabled'])
+        namespace['_get_sub_view_alias'] = lambda: 'vehicleHub'
+        model = model_type()
+        model._initialize()
+        self.assertFalse(model.options['squadPlusEnabled'])
+
 
 
 if __name__ == '__main__':

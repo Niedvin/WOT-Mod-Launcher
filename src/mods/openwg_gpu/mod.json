@@ -24,11 +24,11 @@
   },
   "files": [
     {
-      "source": "scratch/openwg_gpu_cfg/gpu.json",
+      "source": "src/mods/openwg_gpu/gpu.json",
       "target": "game_files/mods/configs/net.openwg.wot.common/gpu.json"
     },
     {
-      "source": "scratch/openwg_gpu_cfg/upscaler.json",
+      "source": "src/mods/openwg_gpu/upscaler.json",
       "target": "game_files/mods/configs/net.openwg.gpu.upscaler/config.json"
     }
   ],

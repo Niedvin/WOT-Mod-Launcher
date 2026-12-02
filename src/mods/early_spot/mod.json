@@ -2,24 +2,44 @@
   "folder": "14_Early_Spot",
   "dir": "early_spot",
   "id": "ua.early_spot",
-  "manifest_ids": ["ua.early_spot"],
+  "manifest_ids": [
+    "ua.early_spot"
+  ],
   "title": "Early Spot",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "Niedvin",
   "description": "Immediate spotting alerts and an estimated risk indicator based on visible enemy vehicles.",
-  "changes": "Settings in the mod manager: alerts, ISPS sound, risk forecast and diagnostic log; the log is now off by default.",
+  "changes": "Збірка і шлях діагностичного журналу оновлені для 2.4.2.1.",
   "default_checked": false,
   "build": {
     "kind": "script",
-    "commands": [["py27", "-B", "src/mods/early_spot/build.py"]],
-    "test_commands": [["py27", "-B", "src/mods/early_spot/test_early_spot.py"]],
-    "outputs": [{"to": "build/mods/{ver}/ua.early_spot_1.0.1.wotmod"}]
+    "commands": [
+      [
+        "py27",
+        "-B",
+        "src/mods/early_spot/build.py"
+      ]
+    ],
+    "test_commands": [
+      [
+        "py27",
+        "-B",
+        "src/mods/early_spot/test_early_spot.py"
+      ]
+    ],
+    "outputs": [
+      {
+        "to": "build/mods/{ver}/ua.early_spot_1.0.2.wotmod"
+      }
+    ]
   },
-  "clean_patterns": ["ua.early_spot_*.wotmod"],
+  "clean_patterns": [
+    "ua.early_spot_*.wotmod"
+  ],
   "files": [
     {
-      "source": "build/mods/{ver}/ua.early_spot_1.0.1.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.early_spot_1.0.1.wotmod"
+      "source": "build/mods/{ver}/ua.early_spot_1.0.2.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.early_spot_1.0.2.wotmod"
     }
   ]
 }

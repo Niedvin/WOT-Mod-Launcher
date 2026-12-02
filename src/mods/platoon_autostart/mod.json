@@ -3,10 +3,10 @@
   "dir": "platoon_autostart",
   "id": "platoon_autostart",
   "title": "Squad+",
-  "version": "1.0.13",
+  "version": "1.0.15",
   "author": "Niedvin",
   "description": "Автоматичний старт і компактний інтерфейс взводів у сталих режимах.",
-  "changes": "Вікно Squad+ знову відкривається після створення взводу.",
+  "changes": "Вікно взводу дочікується завершення завантаження і відновлюється після повернення в ангар.",
   "default_checked": true,
   "clean_patterns": [
     "ua.platoon_autostart*.wotmod"
@@ -31,14 +31,14 @@
     ],
     "outputs": [
       {
-        "to": "build/mods/{ver}/ua.platoon_autostart_1.0.13.wotmod"
+        "to": "build/mods/{ver}/ua.platoon_autostart_1.0.15.wotmod"
       }
     ]
   },
   "files": [
     {
-      "source": "build/mods/{ver}/ua.platoon_autostart_1.0.13.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.platoon_autostart_1.0.13.wotmod"
+      "source": "build/mods/{ver}/ua.platoon_autostart_1.0.15.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.platoon_autostart_1.0.15.wotmod"
     },
     {
       "source": "mods/configs/platoon_autostart/config.json",
@@ -62,6 +62,8 @@
     "ua.platoon_autostart_1.0.9.wotmod",
     "ua.platoon_autostart_1.0.10.wotmod",
     "ua.platoon_autostart_1.0.11.wotmod",
-    "ua.platoon_autostart_1.0.12.wotmod"
+    "ua.platoon_autostart_1.0.12.wotmod",
+    "ua.platoon_autostart_1.0.13.wotmod",
+    "ua.platoon_autostart_1.0.14.wotmod"
   ]
 }

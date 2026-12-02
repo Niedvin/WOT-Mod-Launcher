@@ -37,6 +37,9 @@ def panel_texture(color):
 
 
 def game_root():
+    root = os.getcwd()
+    if os.path.isfile(os.path.join(root, 'version.xml')):
+        return root
     root = SOURCE
     while not os.path.isfile(os.path.join(root, 'version.xml')):
         parent = os.path.dirname(root)
@@ -69,8 +72,8 @@ def build(install):
     root = game_root()
     version_xml = ElementTree.parse(os.path.join(root, 'version.xml'))
     version = re.search(r'\bv\.(\d+(?:\.\d+){3})\b', version_xml.findtext('version')).group(1)
-    if version != '2.4.2.0' or version_xml.findtext('meta/realm').strip() != 'EU':
-        raise ValueError('This build targets World of Tanks EU 2.4.2.0')
+    if version != '2.4.2.1' or version_xml.findtext('meta/realm').strip() != 'EU':
+        raise ValueError('This build targets World of Tanks EU 2.4.2.1')
     if install:
         processes = subprocess.check_output([
             'powershell.exe', '-NoProfile', '-NonInteractive', '-Command',

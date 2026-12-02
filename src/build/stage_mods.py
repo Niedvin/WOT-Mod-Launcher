@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sys
+import zipfile
 
 import mods_registry
 
@@ -62,6 +63,8 @@ def main():
         total_size = 0
         for item in mods_registry.expand(mod['files'], ver):
             source = resolve_source(item['source'], repo, ver)
+            if not os.path.isfile(source) and source.endswith('.wotmod') and os.path.isfile(source + '.manager-off'):
+                source += '.manager-off'
             if not os.path.isfile(source):
                 raise SystemExit('Missing file for %s: %s' % (mod['id'], source))
             target = os.path.join(target_mod_dir, item['target'])
@@ -71,9 +74,15 @@ def main():
 
         for item in mods_registry.expand(mod.get('remote', []), ver):
             source = resolve_source(item['source'], repo, ver)
+            name = os.path.basename(source)
+            if not os.path.isfile(source) and name.endswith('.wotmod'):
+                disabled = source + '.manager-off'
+                if os.path.isfile(disabled):
+                    source = disabled
             if not os.path.isfile(source):
                 raise SystemExit('Missing remote payload for %s: %s' % (mod['id'], source))
-            name = os.path.basename(source)
+            if name.endswith('.wotmod') and not zipfile.is_zipfile(source):
+                raise SystemExit('Invalid remote package for %s: %s' % (mod['id'], source))
             remote_entries.append({
                 'id': item['id'],
                 'file': name,

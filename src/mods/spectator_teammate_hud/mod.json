@@ -6,21 +6,21 @@
     "ua.spectator_teammate_hud"
   ],
   "title": "Spectator+",
-  "version": "1.0.15",
+  "version": "1.0.18",
   "author": "Niedvin",
   "description": "Відображає приціл у реальному часі, таймер перезарядки, стан модулів і екіпажу, а також таймери перезарядки спорядження союзника, за яким ви спостерігаєте після знищення вашого танка.",
-  "changes": "Працює і в генеральних боях; з вимкненим «Перезаряджання спорядження» панель спорядження після смерті ховається, як у грі.",
+  "changes": "Панель спорядження тримає позицію при перемиканні союзників і переміщенні панелі танка.",
   "default_checked": true,
   "clean_patterns": [
     "ua.spectator_teammate_hud*.wotmod"
   ],
   "clean_res_mods": [],
   "readme_features": [
-    "Відображення прицілу (коліматора й динамічного кола розкиду в 60 FPS) союзника при спостереженні після смерті.",
+    "Відображення прицілу й динамічного кола розкиду союзника при спостереженні після смерті.",
     "Актуальний таймер перезарядки гармати з урахуванням часу, що вже минув.",
     "Відображення пошкоджених та знищених модулів і екіпажу на панелі пошкоджень.",
     "Відображення кругового кулдауну та числового зворотного відліку спорядження союзника.",
-    "Повна відсутність фонового навантаження на FPS під час живого бою."
+    "Оновлення прицілу союзника запускається лише після знищення вашого танка."
   ],
   "build": {
     "kind": "script",
@@ -39,14 +39,14 @@
     ],
     "outputs": [
       {
-        "to": "build/mods/{ver}/ua.spectator_teammate_hud_1.0.15.wotmod"
+        "to": "build/mods/{ver}/ua.spectator_teammate_hud_1.0.18.wotmod"
       }
     ]
   },
   "files": [
     {
-      "source": "build/mods/{ver}/ua.spectator_teammate_hud_1.0.15.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.spectator_teammate_hud_1.0.15.wotmod"
+      "source": "build/mods/{ver}/ua.spectator_teammate_hud_1.0.18.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.spectator_teammate_hud_1.0.18.wotmod"
     },
     {
       "source": "mods/configs/spectator_teammate_hud/config.json",
@@ -68,6 +68,9 @@
     "ua.spectator_teammate_hud_1.0.11.wotmod",
     "ua.spectator_teammate_hud_1.0.12.wotmod",
     "ua.spectator_teammate_hud_1.0.13.wotmod",
-    "ua.spectator_teammate_hud_1.0.14.wotmod"
+    "ua.spectator_teammate_hud_1.0.14.wotmod",
+    "ua.spectator_teammate_hud_1.0.15.wotmod",
+    "ua.spectator_teammate_hud_1.0.16.wotmod",
+    "ua.spectator_teammate_hud_1.0.17.wotmod"
   ]
 }

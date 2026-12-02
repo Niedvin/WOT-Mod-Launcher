@@ -792,6 +792,15 @@ class AppropriateLockerTests(unittest.TestCase):
         self.assertEqual(self.avatar._PlayerAvatar__autoAimVehID, 2)
         self.assertFalse(self.avatar.gunRotator.clientMode)
 
+    def test_q_delegates_when_no_battle_avatar_is_active(self):
+        handler = InputHandlerClass()
+        event = KeyEvent(TOGGLE_KEY)
+        for player in (None, Struct(name='garage')):
+            world.player = player
+            self.assertFalse(mod._toggle_key(event))
+            self.assertFalse(handler.handleKeyEvent(event))
+        self.assertEqual(handler.events, [event, event])
+
     def test_q_toggles_mode_and_indicator(self):
         panel = BattleHintPanel()
         panel._populate()

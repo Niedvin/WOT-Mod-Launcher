@@ -48,8 +48,7 @@ def populate(original, page, *args, **kwargs):
         if not _CONFIG.get('enabled', True) or not modes.is_supported_battle():
             return result
         from gui.ua_bui.battle import BattleLayout
-        _session = BattleLayout(page, binding_for('ua.bui_customizer', 'RALT'))
-        integrate_spectator_equipment()
+        _session = BattleLayout(page, binding_for('ua.bui_customizer', 'RALT'), spectator_owns_panel)
         _session.tick()
         LOGGER.info('Battle HUD attached')
     except Exception:
@@ -103,20 +102,13 @@ def init():
     LOGGER.info('BUI Customizer loaded')
 
 
-def integrate_spectator_equipment():
+def spectator_owns_panel(panel):
     spectator = sys.modules.get('gui.mods.mod_spectator_teammate_hud')
-    adapter = getattr(spectator, 'SpectatorHudAdapter', None)
-    if adapter and hasattr(adapter, 'shift_consumables_left') and not any(
-            obj is adapter and name == 'shift_consumables_left' for obj, name, _, _ in _hooks):
-        install(adapter, 'shift_consumables_left', position_spectator_equipment)
-
-
-def position_spectator_equipment(original, adapter, panel, *args, **kwargs):
-    session = _session
-    if (session is not None and session.controls_equipment_position() and
-            session.page.getComponent('consumablesPanel') is panel):
-        return
-    return original(adapter, panel, *args, **kwargs)
+    owns_layout = getattr(spectator, 'owns_panel_layout', None)
+    if owns_layout is not None:
+        return owns_layout(panel)
+    owns_equipment = getattr(spectator, 'owns_equipment_layout', None)
+    return panel == 'consumablesPanel' and owns_equipment is not None and owns_equipment()
 
 
 def fini():

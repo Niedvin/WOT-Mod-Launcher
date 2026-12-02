@@ -15,8 +15,9 @@ import zipfile
 import test_appropriate_locker as fixture
 
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+ROOT = os.getcwd()
 ENGINE_BUILTINS = set(['BigWorld', 'Math'])
+OPTIONAL_MOD_IMPORTS = {('gui.ua_mod_manager.bindings', None), ('gui.ua_mod_manager.bindings', 'binding_for')}
 
 
 def collect_imports(code, out):
@@ -75,6 +76,8 @@ def verify_mod_imports(archive, mod_code):
             checked.append('%s.%s' % (mod_name, attr_name) if attr_name else mod_name)
         elif mod_name in ENGINE_BUILTINS:
             checked.append(mod_name)
+        elif (mod_name, attr_name) in OPTIONAL_MOD_IMPORTS:
+            continue
         else:
             top = mod_name.split('.')[0]
             found = imp.find_module(top)

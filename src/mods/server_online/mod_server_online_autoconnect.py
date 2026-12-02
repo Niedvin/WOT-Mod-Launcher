@@ -40,6 +40,9 @@ _IS_FETCHING = False
 _FETCH_RESULT = None
 _FETCH_POLL_ID = None
 _FETCH_POLL_INTERVAL = 0.25
+_STARTUP_WGC_WAIT_SECONDS = 2.0
+_CAN_WAIT_FOR_STARTUP_FETCH = False
+_PENDING_WGC_LOGIN = None
 _WAS_IN_BATTLE = False
 
 _orig_makeVO = None
@@ -183,13 +186,14 @@ def _extract_online_data(raw_json):
     result = {}
     def _scan(node):
         if isinstance(node, dict):
-            if 'name' in node and 'online' in node and node['online'] is not None:
+            name, online = node.get('name'), node.get('online')
+            if isinstance(name, basestring) and online is not None and not isinstance(online, bool):
                 try:
-                    name = node['name'].strip()
-                    val = int(node['online'])
-                    if name:
-                        result[name] = val
-                except (ValueError, TypeError):
+                    name = name.strip()
+                    count = int(online)
+                    if name and count >= 0:
+                        result[name] = count
+                except (ValueError, TypeError, OverflowError):
                     pass
             for v in node.itervalues() if hasattr(node, 'itervalues') else node.values():
                 _scan(v)
@@ -206,13 +210,7 @@ def _fetch_worker(url):
     try:
         headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
         req = urllib2.Request(url, headers=headers)
-        try:
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            resp = urllib2.urlopen(req, timeout=6, context=ctx)
-        except (AttributeError, TypeError):
-            resp = urllib2.urlopen(req, timeout=6)
+        resp = urllib2.urlopen(req, timeout=6, context=ssl.create_default_context())
 
         try:
             content = resp.read()
@@ -250,6 +248,7 @@ def _poll_fetch():
             _on_fetch_success(result)
         except Exception:
             LOG_CURRENT_EXCEPTION()
+    _resume_wgc_login()
 
 
 def _request_update():
@@ -400,8 +399,8 @@ def _apply_login_dropdown_width(login_view):
 
 
 def _on_fetch_success(data):
-    global _POST_BATTLE_FRESH
-    _SERVER_ONLINE_MAP.update(data)
+    global _POST_BATTLE_FRESH, _SERVER_ONLINE_MAP
+    _SERVER_ONLINE_MAP = data
     _POST_BATTLE_FRESH = True
     _save_cache()
     try:
@@ -460,6 +459,38 @@ def _hooked_determineRecommendHost(self):
 
 
 def _hooked_tryWgcLogin(self, serverName=None):
+    global _CAN_WAIT_FOR_STARTUP_FETCH, _PENDING_WGC_LOGIN
+    if serverName is None and _PENDING_WGC_LOGIN is not None:
+        return
+    _cancel_pending_wgc_login()
+    can_wait = _CAN_WAIT_FOR_STARTUP_FETCH
+    _CAN_WAIT_FOR_STARTUP_FETCH = False
+    if (serverName is None and can_wait and _IS_FETCHING
+            and _CONFIG.get('enabled', True) and _CONFIG.get('auto_connect_max_online', True)):
+        timeout = BigWorld.callback(_STARTUP_WGC_WAIT_SECONDS, lambda: _resume_wgc_login(timed_out=True))
+        _PENDING_WGC_LOGIN = (self, timeout)
+        return
+    return _try_wgc_login(self, serverName)
+
+
+def _cancel_pending_wgc_login(timed_out=False):
+    global _PENDING_WGC_LOGIN
+    pending = _PENDING_WGC_LOGIN
+    _PENDING_WGC_LOGIN = None
+    if pending is not None:
+        if not timed_out:
+            BigWorld.cancelCallback(pending[1])
+        return pending[0]
+    return None
+
+
+def _resume_wgc_login(timed_out=False):
+    manager = _cancel_pending_wgc_login(timed_out)
+    if manager is not None:
+        _try_wgc_login(manager, None)
+
+
+def _try_wgc_login(self, serverName):
     if _CONFIG.get('enabled', True) and _CONFIG.get('auto_connect_max_online', True):
         best_host, max_online = _get_best_online_host()
         if best_host and max_online > 0:
@@ -472,6 +503,7 @@ def _hooked_tryWgcLogin(self, serverName=None):
 
 
 def _hooked_onLogin(self, userName, password, serverName, isSocialToken2Login):
+    _cancel_pending_wgc_login()
     if _CONFIG.get('enabled', True) and _CONFIG.get('auto_connect_max_online', True):
         best_host, max_online = _get_best_online_host()
         if best_host and max_online > 0 and serverName == AUTO_LOGIN_QUERY_URL:
@@ -492,6 +524,7 @@ def _hooked_LoginView_dispose(self):
     global _ACTIVE_LOGIN_VIEW
     if _ACTIVE_LOGIN_VIEW is self:
         _ACTIVE_LOGIN_VIEW = None
+        _cancel_pending_wgc_login()
     _orig_LoginView_dispose(self)
 
 
@@ -615,6 +648,7 @@ def init():
     global _orig_makeVO, _orig_determineRecommendHost, _orig_tryWgcLogin
     global _orig_onLogin, _orig_LoginView_populate, _orig_LoginView_dispose
     global _orig_ServerStats_populate, _orig_ServerStats_updateServersList
+    global _CAN_WAIT_FOR_STARTUP_FETCH
 
     _load_config()
     _load_cache()
@@ -646,8 +680,10 @@ def init():
     g_playerEvents.onAvatarBecomePlayer += _on_avatar_become_player
     g_playerEvents.onAccountShowGUI += _on_account_show_gui
 
+    _CAN_WAIT_FOR_STARTUP_FETCH = False
     if _CONFIG.get('fetch_on_start', True):
         _request_update()
+        _CAN_WAIT_FOR_STARTUP_FETCH = _IS_FETCHING
     try:
         BigWorld.callback(0.1, _init_mods_settings)
     except Exception:
@@ -657,6 +693,7 @@ def init():
 
 def fini():
     global _POST_BATTLE_CALLBACK_ID
+    _cancel_pending_wgc_login()
     _cancel_fetch_poll()
     if _POST_BATTLE_CALLBACK_ID is not None:
         try:

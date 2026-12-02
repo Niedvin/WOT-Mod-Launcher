@@ -7,6 +7,9 @@ _CREW = ('commander', 'driver', 'radioman', 'gunner', 'loader')
 
 
 class SpectatorHudAdapter(object):
+    # WoT 2.4.1.0 reserves 230 px for DamagePanel — 2026-10-27
+    _ROW_OFFSET = 230.0 + 12.0
+
     def __init__(self):
         self._damage_key = None
         self._device_states = {}
@@ -19,6 +22,7 @@ class SpectatorHudAdapter(object):
         self._consumables_padding = None
         self._consumables_bottom = 48.0
         self._consumables_defer = False
+        self._indicators_layout = None
 
     def _restore_consumables_layout(self):
         layout = self._consumables_layout
@@ -27,15 +31,25 @@ class SpectatorHudAdapter(object):
         self._consumables_padding = None
         self._consumables_defer = False
         if layout is not None:
-            panel, clip, damage, native_size = layout
-            if getattr(panel, 'flashObject', None) is clip:
-                clip.updateStage(*self._native_stage_size(clip, damage, native_size))
+            panel, clip, damage, native_size, root = layout
+            if root is None and getattr(panel, 'flashObject', None) is not clip:
+                return
+            try:
+                clip.updateStage(*self._native_stage_size(clip, damage, native_size, root))
+            except AttributeError:
+                pass
 
     @staticmethod
-    def _native_stage_size(clip, damage, fallback=None):
+    def _native_stage_size(clip, damage, fallback=None, root=None):
         try:
-            height = float(damage.y) + float(damage.initedHeight)
+            # hitTestFix stores logical viewport dimensions after native relayout — 2026-12-03
+            viewport = root.getChildByName(b'hitTestFix') if root is not None else None
+            if viewport is not None and min(viewport.width, viewport.height) > 1.0:
+                return float(viewport.width), float(viewport.height)
             stage = clip.stage
+            height = float(damage.y) + float(getattr(damage, 'initedHeight', 0.0))
+            if height <= float(damage.y):
+                height = float(stage.stageHeight)
             return height * float(stage.stageWidth) / float(stage.stageHeight), height
         except Exception:
             if fallback is not None:
@@ -61,7 +75,7 @@ class SpectatorHudAdapter(object):
             anchor = getattr(renderer, 'hit', None) or getattr(renderer, 'iconLoader', None)
             if anchor is None:
                 continue
-            # Hidden glow clips inflate renderer bounds beyond visible buttons. — 2026-10-28
+            # Renderer bounds include hidden glow — 2026-10-28
             try:
                 bounds = anchor.getBounds(clip)
             except Exception:
@@ -76,7 +90,7 @@ class SpectatorHudAdapter(object):
 
     def _stage_padding(self, clip):
         if self._consumables_padding is None:
-            # Bottom padding differs per mode (58 stock, 86 Halloween), so measure it before resizing — 2026-10-31
+            # Bottom padding: 58 px stock, 86 px Halloween — 2026-10-31
             try:
                 padding = float(clip.stage.stageHeight) - float(clip.y)
             except Exception:
@@ -93,7 +107,7 @@ class SpectatorHudAdapter(object):
         end = getattr(panel, '_HW_EQUIPMENT_END_IDX', None)
         slots = []
         if start is not None and end is not None and getattr(panel, '_cds', None) is not None:
-            # Event abilities are booked in 3..5, which _resetEquipments leaves untouched — 2026-10-31
+            # _resetEquipments skips event slots 3..5 — 2026-10-31
             slots = [index for index in range(start, end + 1) if index < len(panel._cds)]
             mask = 0
             for index in slots:
@@ -110,39 +124,49 @@ class SpectatorHudAdapter(object):
         else:
             panel._reset()
 
-    def shift_consumables_left(self, panel, damage_panel):
+    def shift_consumables_left(self, panel, damage_panel, root=None):
         clip = getattr(panel, 'flashObject', None)
         damage = getattr(damage_panel, 'flashObject', None)
+        layout = self._consumables_layout
+        if root is not None:
+            if layout is not None and layout[0] is panel and getattr(layout[1], 'x', None) is not None:
+                clip = layout[1]
+            else:
+                clip = root.getChildByName(b'consumablesPanel') or clip
+            damage = root.getChildByName(b'damagePanel') or damage
         if clip is None or damage is None:
             return
-        layout = self._consumables_layout
         if layout is not None and layout[1] is not clip:
             self._restore_consumables_layout()
-        native_size = self._native_stage_size(clip, damage)
+        native_size = self._native_stage_size(clip, damage, root=root)
         padding = self._stage_padding(clip)
-        # DamagePanel reserves 230 px independently of animated child bounds in WoT 2.4.1.0 — 2026-10-27
-        target_x = float(damage.x) + 230.0 + 12.0
+        target_x = float(damage.x) + self._ROW_OFFSET
         target_y = native_size[1] - 4.0 - self._row_bottom(clip)
-        # Native redraws re-center the clip from the stage size, so place the row on every tick — 2026-10-31
+        # Native redraws re-center the row from stage size — 2026-10-31
         self._place(clip, target_x, target_y)
         if self._consumables_defer:
-            # Rebuilt row gets its final width on the next frame; resize the stage then, but never skip the placement — 2026-10-31
+            # Rebuilt row reports final width on the next frame — 2026-10-31
             self._consumables_defer = False
-            self._consumables_layout = (panel, clip, damage, native_size)
+            self._consumables_layout = (panel, clip, damage, native_size, root)
             return
         stage_width = 2.0 * target_x + float(clip.basePanelWidth)
         stage_height = target_y + padding
         applied = self._consumables_stage
         if applied is not None and applied[0] is clip and abs(applied[1] - stage_width) < 0.5 and abs(applied[2] - stage_height) < 0.5:
-            self._consumables_layout = (panel, clip, damage, native_size)
+            self._consumables_layout = (panel, clip, damage, native_size, root)
             return
         # updateStage per tick re-runs updatePosition and makes the whole row blink — 2026-10-28
         clip.updateStage(stage_width, stage_height)
         self._consumables_stage = (clip, stage_width, stage_height)
-        self._consumables_layout = (panel, clip, damage, native_size)
+        self._consumables_layout = (panel, clip, damage, native_size, root)
 
     def reset(self):
+        self._restore_indicators_layout()
         self._restore_consumables_layout()
+        self.reset_vehicle()
+        self._consumables_bottom = 48.0
+
+    def reset_vehicle(self):
         for item in self._equipment_items.values():
             if hasattr(item, 'clear'):
                 item.clear()
@@ -151,6 +175,47 @@ class SpectatorHudAdapter(object):
         self._equipment_items.clear()
         self._equipment_state.clear()
         self._equipment_signature = None
+
+    def _restore_indicators_layout(self):
+        saved = self._indicators_layout
+        self._indicators_layout = None
+        if saved is None:
+            return
+        page, clip, native_x, native_y, applied_x, applied_y = saved
+        if abs(getattr(clip, 'x', applied_x + 1.0) - applied_x) < 0.5:
+            clip.x = native_x
+        if abs(getattr(clip, 'y', applied_y + 1.0) - applied_y) < 0.5:
+            clip.y = native_y
+
+    def position_situation_indicators(self, page):
+        root = page.flashObject
+        if root is None:
+            return
+        saved = self._indicators_layout
+        if saved is not None and saved[0] is page and getattr(saved[1], 'x', None) is not None:
+            clip = saved[1]
+        else:
+            self._restore_indicators_layout()
+            saved = None
+            component = page.getComponent('situationIndicators')
+            clip = root.getChildByName(b'situationIndicatorsPanel') or getattr(component, 'flashObject', None)
+        wrapper = getattr(clip, 'wrapper', None)
+        if wrapper is None:
+            return
+        bounds = wrapper.getBounds(clip)
+        if min(bounds.width, bounds.height) <= 0.0:
+            return
+        equipment = root.getChildByName(b'consumablesPanel') or getattr(page.getComponent('consumablesPanel'), 'flashObject', None)
+        damage = root.getChildByName(b'damagePanel') or getattr(page.getComponent('damagePanel'), 'flashObject', None)
+        if equipment is None or damage is None:
+            return
+        x, y = float(clip.x), float(clip.y)
+        native_x = saved[2] if saved is not None and abs(x - saved[4]) < 0.5 else x
+        native_y = saved[3] if saved is not None and abs(y - saved[5]) < 0.5 else y
+        target_x = float(damage.x) + self._ROW_OFFSET - float(bounds.x) * clip.scaleX
+        target_y = float(equipment.y) - 8.0 - (float(bounds.y) + float(bounds.height)) * clip.scaleY
+        self._place(clip, target_x, target_y)
+        self._indicators_layout = (page, clip, native_x, native_y, target_x, target_y)
 
     def bind_damage_panel(self, panel, health, max_health=None, device_states=None, vehicle=None):
         if panel is None:
@@ -216,7 +281,6 @@ class SpectatorHudAdapter(object):
             self._equipment_key = key
             self._equipment_signature = signature
             self._reset_equipment_slots(panel)
-            # The rebuilt row reports its final width on the next frame, so resize the stage after it — 2026-10-31
             self._consumables_defer = True
         if not signature:
             return
@@ -263,13 +327,13 @@ class SpectatorHudAdapter(object):
                     panel._onEquipmentUpdated(item_cd, item)
                     panel._onEquipmentCooldownTime(item_cd, state[2], stage == active_stage, False)
                 else:
-                    # Snapshot refresh rewrites only the counter; full update restarts its flash. — 2026-10-28
+                    # Full update restarts the cooldown flash — 2026-10-28
                     panel._onEquipmentCooldownTime(item_cd, state[2], stage == active_stage, False)
             if item_cd in panel._cds and hasattr(panel, '_onEquipmentCooldownInPercent') and (remaining > 0.0 or previous != state):
                 percent = max(0.0, min(100.0, 100.0 * (total - remaining) / total)) if total > 0 else 100.0
                 panel._onEquipmentCooldownInPercent(item_cd, percent)
         if touched and hasattr(panel, 'as_showEquipmentSlotsS'):
-            # An empty slot hides the whole row; re-show it after the replay re-adds real slots. — 2026-10-28
+            # Adding an empty slot hides the equipment row — 2026-10-28
             panel.as_showEquipmentSlotsS(True)
 
     bind_consumables_panel = bind_consumables_cooldowns

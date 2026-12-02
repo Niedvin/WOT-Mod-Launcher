@@ -14,9 +14,26 @@ _DEFAULT_CONFIG = {
     'radius_multiplier': 1.50,
     'max_distance_multiplier': 1.00
 }
+_MULTIPLIER_LIMITS = {
+    'yellow_brightness_multiplier': 3.0,
+    'green_brightness_multiplier': 3.0,
+    'red_brightness_multiplier': 2.0,
+    'radius_multiplier': 3.0,
+    'max_distance_multiplier': 3.0
+}
 
 _CONFIG = dict(_DEFAULT_CONFIG)
 _orig_setSettings = None
+
+
+def _validated_multiplier(value, default, maximum):
+    if isinstance(value, bool):
+        return default
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return value if 0.5 <= value <= maximum else default
 
 
 def _load_config():
@@ -29,6 +46,10 @@ def _load_config():
                 loaded = json.loads(fp.read())
                 if isinstance(loaded, dict):
                     _CONFIG.update(loaded)
+                    if not isinstance(_CONFIG.get('enabled'), bool):
+                        _CONFIG['enabled'] = _DEFAULT_CONFIG['enabled']
+                    for key, maximum in _MULTIPLIER_LIMITS.items():
+                        _CONFIG[key] = _validated_multiplier(_CONFIG.get(key), _DEFAULT_CONFIG[key], maximum)
         else:
             with open(_CONFIG_PATH, 'wb') as fp:
                 fp.write(json.dumps(_DEFAULT_CONFIG, indent=4))
@@ -195,6 +216,8 @@ def _hooked_setSettings(self):
 
 def init():
     global _orig_setSettings
+    if _orig_setSettings is not None:
+        return
     _load_config()
     try:
         from debug_utils import LOG_NOTE, LOG_CURRENT_EXCEPTION
@@ -220,7 +243,9 @@ def fini():
     if _orig_setSettings is not None:
         try:
             from gui.armor_flashlight.battle_controller import ArmorFlashlightBattleController
-            ArmorFlashlightBattleController._setSettings = _orig_setSettings
+            active = ArmorFlashlightBattleController._setSettings
+            if getattr(active, 'im_func', active) is _hooked_setSettings:
+                ArmorFlashlightBattleController._setSettings = _orig_setSettings
             _orig_setSettings = None
         except Exception:
             pass

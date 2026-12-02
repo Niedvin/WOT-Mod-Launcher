@@ -92,7 +92,7 @@ PROFILES = {
     'ua.appropriate_locker': profile(
         'Appropriate Locker', 'Додає режим захоплення точки прицілювання. Перемикається в бою призначеною клавішею.'),
     'net.openwg.common': profile(
-        'OpenWG Common', 'Бібліотека OpenWG. Коли активний Background FPS Limiter, він задає свій ліміт FPS.',
+        'OpenWG Common', 'Бібліотека OpenWG. Ліміти OpenWG діють окремо від Background FPS Limiter.',
         graphics=True),
     'net.openwg.gameface': profile(
         'OpenWG Gameface', 'Допоміжна бібліотека для інтерфейсів інших модів.'),

@@ -12,6 +12,7 @@ from .overlay import EditorOverlay, TeamStrip
 
 
 LOGGER = logging.getLogger('Niedvin/BUI')
+INVALID_FLASH_VALUE = 'PyGFxValue is no longer valid'
 CONSUMER = 'BuiCustomizer'
 MOUSE_BUTTONS = (Keys.KEY_LEFTMOUSE, Keys.KEY_RIGHTMOUSE)
 SHIFT_KEYS = (Keys.KEY_LSHIFT, Keys.KEY_RSHIFT)
@@ -141,12 +142,17 @@ class Widget(object):
         self.applied = self.transform()
 
     def restore(self):
-        self.clear_crop()
-        if self.applied is not None:
-            current = self.transform()
-            self.write_transform(tuple(base if abs(value - applied) <= 0.001 else value
-                                       for value, applied, base in zip(current, self.applied, self.base)))
-        self.base = self.applied = None
+        try:
+            self.clear_crop()
+            if self.applied is not None:
+                current = self.transform()
+                self.write_transform(tuple(base if abs(value - applied) <= 0.001 else value
+                                           for value, applied, base in zip(current, self.applied, self.base)))
+        except AttributeError as error:
+            if str(error) != INVALID_FLASH_VALUE:
+                raise
+        finally:
+            self.base = self.applied = None
 
     def apply_crop(self, local, crop):
         clip = self.clip
@@ -159,8 +165,9 @@ class Widget(object):
         left = x + (float(viewport.x) - origin_x) * sx
         top = y + (float(viewport.y) - origin_y) * sy
         clip.scrollRect = viewport
-        self.scrolled = (original, (x, y), (left, top))
         clip.x, clip.y = left, top
+        # Flash rounds position writes to twips — 2026-11-27
+        self.scrolled = (original, (x, y), self.transform()[:2])
 
     def clear_crop(self):
         if self.scrolled is None:
@@ -175,9 +182,10 @@ class Widget(object):
 
 
 class BattleLayout(object):
-    def __init__(self, page, edit_key):
+    def __init__(self, page, edit_key, spectator_owns_panel=None):
         self.edit_key = getattr(Keys, 'KEY_' + edit_key, None) if edit_key else None
         self.page = page
+        self.spectator_owns_panel = spectator_owns_panel or (lambda key: False)
         self.state = layout.load()
         self.widgets = {}
         self.stage = None
@@ -235,10 +243,14 @@ class BattleLayout(object):
                 self.add_widget(key, clip, draw_clip)
 
     def refresh_rosters(self, root):
-        panel = root.getChildByName(b'playersPanel') or getattr(root, 'playersPanel', None)
+        panel = root.getChildByName(b'playersPanel')
+        if panel is None:
+            panel = getattr(root, 'playersPanel', None)
         if panel is not None:
-            for key, attr in (('allies', 'listLeft'), ('enemies', 'listRight')):
-                clip = getattr(panel, attr, None)
+            for key, name in (('allies', b'listLeft'), ('enemies', b'listRight')):
+                clip = panel.getChildByName(name)
+                if clip is None:
+                    clip = getattr(panel, name, None)
                 if clip is not None:
                     self.add_widget(key, clip, self.list_renderers(clip))
             self.add_widget('panelSwitch', getattr(panel, 'panelSwitch', None))
@@ -317,11 +329,6 @@ class BattleLayout(object):
             return self.drag['crop']
         return tuple(self.preset(key, mode + 'Crop') or layout.NO_CROP)
 
-    def controls_equipment_position(self):
-        saved = self.preset('consumablesPanel', 'slots')
-        return (saved is not None and saved[0] is not None or
-                self.drag is not None and self.drag['key'] == 'consumablesPanel')
-
     def target(self, key, mode, original, crop):
         if self.drag and self.drag['key'] == key and self.drag['mode'] == mode and 'crop' not in self.drag:
             return self.drag['target']
@@ -333,6 +340,10 @@ class BattleLayout(object):
             size_axis = 'height'
         elif key in layout.TEAMS and mode == 'normal':
             size_axis = 'fit'
+        elif key == 'minimap' and saved[0] is None:
+            x, y, width, height = original
+            sw, sh = self.screen
+            original = (x + width - saved[2] * sw, y + height - saved[3] * sh, width, height)
         return layout.denormalize(saved, self.screen, original, size_axis, key == 'enemies', crop)
 
     def update_visibility(self):
@@ -436,69 +447,82 @@ class BattleLayout(object):
 
     def render_widgets(self, edited):
         hud_visible = self.page.isGuiVisible() and not self.page._isBattleLoading
-        for key, widget in self.widgets.items():
-            widget.clear_crop()
-            if not hud_visible or key in self.native:
-                continue
-            mode = layout.normal_mode(key)
-            saved = self.preset(key, mode)
-            crop = self.crop(key, mode)
-            if saved is None and not edited and not any(crop):
-                continue
+        for key, widget in tuple(self.widgets.items()):
+            try:
+                self.render_widget(key, widget, edited, hud_visible)
+            except AttributeError as error:
+                if str(error) != INVALID_FLASH_VALUE:
+                    raise
+                self.widgets.pop(key, None)
+                self.next_scan = 0
+
+    def render_widget(self, key, widget, edited, hud_visible):
+        if key in ('consumablesPanel', 'situationIndicators') and self.spectator_owns_panel(key):
+            if widget.applied is not None or widget.scrolled is not None:
+                widget.restore()
+            return
+        widget.clear_crop()
+        if not hud_visible or key in self.native:
+            return
+        mode = layout.normal_mode(key)
+        saved = self.preset(key, mode)
+        crop = self.crop(key, mode)
+        if saved is None and not edited and not any(crop):
+            return
+        if key == 'consumablesPanel':
+            displayed = self.stage.getChildByName(b'consumablesPanel')
+            if displayed is not None:
+                widget.clip = widget.draw_clip = displayed
+        if not self.on_screen(key, widget.clip):
+            return
+        geometry = self.widget_geometry(key, widget)
+        if not geometry:
+            if key in ('minimap', 'consumablesPanel'):
+                widget.restore()
+            return
+        clips, regions = zip(*geometry)
+        rect = enclosing_rect(regions)
+        if min(rect[2:]) <= 4:
+            return
+        if (widget.applied is None and key not in layout.ALWAYS_VISIBLE and rect[2] > self.screen[0] * 0.82
+                and rect[3] > self.screen[1] * 0.82):
+            return
+        original = rect
+        if (saved is not None and (saved[0] is None or key == 'consumablesPanel') and
+                widget.applied is not None):
+            original = widget.native_rect(rect, self.local_region(key, widget, clips))
+        target = self.target(key, mode, original, crop)
+        if target != rect:
+            local = self.local_region(key, widget, clips)
+            widget.apply(target, rect, local)
             if key == 'consumablesPanel':
-                displayed = self.stage.getChildByName(b'consumablesPanel')
-                if displayed is not None:
-                    widget.clip = widget.draw_clip = displayed
-            if not self.on_screen(key, widget.clip):
-                continue
-            geometry = self.widget_geometry(key, widget)
-            if not geometry:
-                if key in ('minimap', 'consumablesPanel'):
+                regions = tuple(area for _, area in self.widget_geometry(key, widget))
+                if not regions:
                     widget.restore()
-                continue
-            clips, regions = zip(*geometry)
+                    return
+            else:
+                regions = tuple(self.region_bounds(key, clip, self.stage) for clip in clips)
             rect = enclosing_rect(regions)
-            if min(rect[2:]) <= 4:
-                continue
-            if (widget.applied is None and key not in layout.ALWAYS_VISIBLE and rect[2] > self.screen[0] * 0.82
-                    and rect[3] > self.screen[1] * 0.82):
-                continue
-            original = rect
-            if (saved is not None and (saved[0] is None or key == 'consumablesPanel') and
-                    widget.applied is not None):
-                original = widget.native_rect(rect, self.local_region(key, widget, clips))
-            target = self.target(key, mode, original, crop)
-            if target != rect:
-                local = self.local_region(key, widget, clips)
-                widget.apply(target, rect, local)
-                if key == 'consumablesPanel':
-                    regions = tuple(area for _, area in self.widget_geometry(key, widget))
-                    if not regions:
-                        widget.restore()
-                        continue
-                else:
-                    regions = tuple(self.region_bounds(key, clip, self.stage) for clip in clips)
-                rect = enclosing_rect(regions)
-                if key in ('minimap', 'consumablesPanel') and not self.intersects_screen(rect):
-                    widget.restore()
-                    continue
-            self.full_bounds[key] = rect
-            if any(crop):
-                widget.apply_crop(self.local_region(key, widget, clips), crop)
-                rect = layout.crop_rect(rect, crop)
+            if key in ('minimap', 'consumablesPanel') and not self.intersects_screen(rect):
+                widget.restore()
+                return
+        self.full_bounds[key] = rect
+        if any(crop):
+            widget.apply_crop(self.local_region(key, widget, clips), crop)
+            rect = layout.crop_rect(rect, crop)
+            regions = (rect,)
+        if self.intersects_screen(rect):
+            if key == 'battleMessenger':
+                chat_regions = self.chat_hit_regions(widget)
+                if not chat_regions:
+                    return
+                if not any(crop):
+                    regions = chat_regions
+            self.bounds[key] = rect
+            if (key in ('postmortemPanel', 'consumablesPanel') or
+                    not any(self.intersects_screen(region) for region in regions)):
                 regions = (rect,)
-            if self.intersects_screen(rect):
-                if key == 'battleMessenger':
-                    chat_regions = self.chat_hit_regions(widget)
-                    if not chat_regions:
-                        continue
-                    if not any(crop):
-                        regions = chat_regions
-                self.bounds[key] = rect
-                if (key in ('postmortemPanel', 'consumablesPanel') or
-                        not any(self.intersects_screen(region) for region in regions)):
-                    regions = (rect,)
-                self.hit_bounds[key] = regions
+            self.hit_bounds[key] = regions
 
     def local_region(self, key, widget, clips):
         if key == 'consumablesPanel':
@@ -574,8 +598,9 @@ class BattleLayout(object):
             changes.setdefault(key, {})[mode] = preset
             if self.save(dict(self.state, elements=changes)):
                 return
-        if drag['mode'] == layout.normal_mode(key) and self.preset(key, drag['mode']) is None:
-            self.widgets[key].restore()
+        widget = self.widgets.get(key)
+        if widget is not None and drag['mode'] == layout.normal_mode(key) and self.preset(key, drag['mode']) is None:
+            widget.restore()
         self.next_layout = 0
 
     def end_crop(self, drag, save):
@@ -592,8 +617,8 @@ class BattleLayout(object):
             else:
                 changes.pop(key, None)
             self.save(dict(self.state, elements=changes))
-        if drag['mode'] != 'top' and not any(self.crop(key, drag['mode'])):
-            widget = self.widgets[key]
+        widget = self.widgets.get(key)
+        if widget is not None and drag['mode'] != 'top' and not any(self.crop(key, drag['mode'])):
             if self.preset(key, drag['mode']) is None:
                 widget.restore()
             else:
@@ -627,8 +652,9 @@ class BattleLayout(object):
                     del changes[key]
             else:
                 changes[key][mode] = [None, None] + list(saved[2:])
-            if self.save(dict(self.state, elements=changes)) and saved[2] is None:
-                self.widgets[key].restore()
+            widget = self.widgets.get(key)
+            if self.save(dict(self.state, elements=changes)) and saved[2] is None and widget is not None:
+                widget.restore()
 
     def enter(self):
         if not self.active:
@@ -650,17 +676,29 @@ class BattleLayout(object):
             finally:
                 self.focus_key = None
                 self.editor.close()
-                if self.flash_mouse is not None:
-                    root, children, enabled = self.flash_mouse
-                    self.flash_mouse = None
-                    root.mouseChildren = children
-                    root.mouseEnabled = enabled
-                self.page.app.leaveGuiControlMode(CONSUMER)
+                try:
+                    if self.flash_mouse is not None:
+                        root, children, enabled = self.flash_mouse
+                        self.flash_mouse = None
+                        root.mouseChildren = children
+                        root.mouseEnabled = enabled
+                except AttributeError as error:
+                    if str(error) != INVALID_FLASH_VALUE:
+                        raise
+                finally:
+                    self.page.app.leaveGuiControlMode(CONSUMER)
 
     def input(self, event):
-        return self.handle_key(event.key, event.isKeyDown())
+        shift_modifier = getattr(event, 'isShiftDown', None)
+        return self.handle_key(event.key, event.isKeyDown(), shift_modifier() if shift_modifier else None)
 
-    def handle_key(self, key, down):
+    def start_crop(self):
+        drag = self.drag
+        if drag['grip'] != (0, 0) and 'crop' not in drag:
+            crop = self.crop(drag['key'], drag['mode'])
+            drag.update(crop=crop, original_crop=crop)
+
+    def handle_key(self, key, down, shift_down=None):
         if self.edit_key is not None and key == self.edit_key:
             if down and not self.wants_alt and self.can_edit():
                 self.wants_alt = True
@@ -669,6 +707,8 @@ class BattleLayout(object):
             if self.wants_alt:
                 if not down:
                     self.wants_alt = False
+                    if self.drag is not None:
+                        self.update_drag(self.pointer())
                     self.leave(True)
                 return True
         if not down and key in self.block_release:
@@ -683,6 +723,8 @@ class BattleLayout(object):
         if key in SHIFT_KEYS:
             if down:
                 self.block_release.add(key)
+                if self.drag is not None and self.drag['target'] == self.drag['rect']:
+                    self.start_crop()
             return True
         if key == Keys.KEY_ESCAPE and down:
             self.leave(False)
@@ -718,9 +760,11 @@ class BattleLayout(object):
                     mode = 'top' if target in self.native else layout.normal_mode(target)
                     full = self.full_bounds.get(target, rect)
                     self.drag = dict(key=target, mode=mode, rect=full, target=full, grip=grip, start=point)
-                    if grip != (0, 0) and any(BigWorld.isKeyDown(shift) for shift in SHIFT_KEYS):
-                        crop = self.crop(target, mode)
-                        self.drag.update(crop=crop, original_crop=crop)
+                    if shift_down is None:
+                        shift_down = any(shift in self.block_release or BigWorld.isKeyDown(shift)
+                                         for shift in SHIFT_KEYS)
+                    if shift_down:
+                        self.start_crop()
         return True
 
     def can_edit(self):

@@ -12,11 +12,11 @@ import zipfile
 
 
 WORK = Path(__file__).resolve().parent
-ROOT = WORK.parents[1]
+ROOT = Path.cwd()
 PY27 = ROOT / 'py27_dist/python.exe'
 SOURCE = WORK / 'mod_appropriate_locker.py'
 ENTRY = 'res/scripts/client/gui/mods/mod_appropriate_locker.pyc'
-VERSION = '1.2.2'
+VERSION = json.loads((WORK / 'mod.json').read_text(encoding='utf-8'))['version']
 PACKAGE = WORK / ('ua.appropriate_locker_%s.wotmod' % VERSION)
 BACKUP_DIR = ROOT / '.backups' / 'appropriate_locker'
 

@@ -3,10 +3,10 @@
   "dir": "server_online",
   "id": "server_online",
   "title": "Smart Server",
-  "version": "1.1.5",
+  "version": "1.1.8",
   "author": "Niedvin",
   "description": "Автоматичний вибір сервера з максимальним онлайном, розширене меню вибору сервера з числовим онлайном без обрізання та авто-релоґін після бою при дисбалансі онлайну (>=1.5x).",
-  "changes": "Після бою мод не перепідключає на інший сервер, поки гравець у тренувальній кімнаті; вимкнений мод більше не вибирає сервер на екрані входу; «Прибирати WOT» працює й без показу онлайну.",
+  "changes": "Вибір сервера пропускає помилкові записи й використовує решту даних про онлайн.",
   "default_checked": true,
   "clean_patterns": [
     "ua.server_online_autoconnect*.wotmod"
@@ -19,17 +19,24 @@
   ],
   "build": {
     "kind": "pyc",
-    "source": "mods/configs/server_online/mod_server_online_autoconnect.py",
+    "source": "src/mods/server_online/mod_server_online_autoconnect.py",
     "entry": "res/scripts/client/gui/mods/mod_server_online_autoconnect.pyc",
-    "output": "build/mods/{ver}/ua.server_online_autoconnect_1.1.5.wotmod",
+    "output": "build/mods/{ver}/ua.server_online_autoconnect_1.1.8.wotmod",
     "name": "Smart Server",
     "description": "Automatically connects to highest population server, expands dropdown width, formats server names, and auto-reconnects post-battle when population is 1.5x higher.",
-    "extra": []
+    "extra": [],
+    "test_commands": [
+      [
+        "py27",
+        "-B",
+        "src/mods/server_online/test_server_online.py"
+      ]
+    ]
   },
   "files": [
     {
-      "source": "build/mods/{ver}/ua.server_online_autoconnect_1.1.5.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.server_online_autoconnect_1.1.5.wotmod"
+      "source": "build/mods/{ver}/ua.server_online_autoconnect_1.1.8.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.server_online_autoconnect_1.1.8.wotmod"
     },
     {
       "source": "mods/configs/server_online/config.json",
@@ -49,6 +56,9 @@
     "ua.server_online_autoconnect_1.1.1.wotmod",
     "ua.server_online_autoconnect_1.1.2.wotmod",
     "ua.server_online_autoconnect_1.1.3.wotmod",
-    "ua.server_online_autoconnect_1.1.4.wotmod"
+    "ua.server_online_autoconnect_1.1.4.wotmod",
+    "ua.server_online_autoconnect_1.1.5.wotmod",
+    "ua.server_online_autoconnect_1.1.6.wotmod",
+    "ua.server_online_autoconnect_1.1.7.wotmod"
   ]
 }

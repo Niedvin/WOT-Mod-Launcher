@@ -1,10 +1,10 @@
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 import mods_registry
 
@@ -30,6 +30,7 @@ def game_version():
 
 ver = game_version()
 build_dir = 'build/mods/%s' % ver
+live_dir = Path('mods', ver).absolute()
 os.makedirs(build_dir, exist_ok=True)
 
 
@@ -137,6 +138,7 @@ def build_script(mod):
 
 
 outputs = []
+obsolete = []
 for mod in mods:
     kind = mod.get('build', {}).get('kind', 'none')
     built = []
@@ -149,30 +151,40 @@ for mod in mods:
     elif kind != 'none':
         raise SystemExit('Unknown build kind %s for %s' % (kind, mod['id']))
     outputs.extend(built)
-    for item in mod.get('obsolete', []):
-        for base in (build_dir, os.path.join('mods', ver)):
-            target = os.path.join(base, item)
-            if os.path.exists(target):
-                try:
-                    os.remove(target)
-                    print('Removed obsolete wotmod:', target)
-                except OSError:
-                    pass
+    obsolete.extend(mod.get('obsolete', []))
     print('Built: %s' % mod['id'])
 
 for output in outputs:
     if not os.path.exists(output):
         raise SystemExit('Missing package: %s' % output)
-    live_target = os.path.join('mods', ver, os.path.basename(output))
-    if os.path.abspath(output) != os.path.abspath(live_target):
-        try:
-            shutil.copy2(output, live_target)
-        except OSError:
-            pass
-
-for output in outputs:
     with zipfile.ZipFile(output, 'r') as archive:
         for item in archive.infolist():
             assert item.compress_type == zipfile.ZIP_STORED, '%s: %s not ZIP_STORED' % (output, item.filename)
+        damaged_entry = archive.testzip()
+        if damaged_entry is not None:
+            raise ValueError('%s: corrupt entry %s' % (output, damaged_entry))
 print('Verified: all wotmod packages have compress_type == 0.')
+
+staged_dir = Path(build_dir).absolute()
+for output in outputs:
+    package = Path(os.path.abspath(output))
+    if live_dir in package.parents:
+        continue
+    relative_path = package.relative_to(staged_dir) if staged_dir in package.parents else package.name
+    live_target = live_dir / relative_path
+    live_target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = live_target.with_suffix('.wotmod.tmp')
+    try:
+        shutil.copy2(package, temporary)
+        temporary.replace(live_target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+for item in obsolete:
+    for base in (build_dir, live_dir):
+        target = os.path.join(base, item)
+        if os.path.exists(target):
+            os.remove(target)
+            print('Removed obsolete wotmod:', target)
 print('MOD BUILD FINISHED: sources compiled, wotmods packaged, live mods folder updated.')
