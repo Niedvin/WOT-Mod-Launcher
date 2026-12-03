@@ -122,7 +122,10 @@ body.uamm-disable-research .uaResearchBtn {
     border: 1rem solid #5e5040;
     border-radius: 5rem;
     cursor: pointer;
-    font: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
 }
 
 .uamm-body {
@@ -154,7 +157,10 @@ body.uamm-disable-research .uaResearchBtn {
     border-radius: 5rem;
     background-color: #171613;
     color: #f0ece3;
-    font: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
 }
 
 .uamm-search-clear {
@@ -164,7 +170,7 @@ body.uamm-disable-research .uaResearchBtn {
     font-size: 22rem;
 }
 
-.uamm-search-clear:disabled {
+.uamm-search-clear[disabled] {
     opacity: .45;
     cursor: default;
 }
@@ -483,7 +489,10 @@ body.uamm-disable-research .uaResearchBtn {
     text-align: left;
     background-color: transparent;
     border: 0;
-    font: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
     cursor: pointer;
 }
 
@@ -520,7 +529,7 @@ body.uamm-disable-research .uaResearchBtn {
     outline: 1rem solid #ffe0ac;
 }
 
-.uamm-panel button:disabled {
+.uamm-panel button[disabled] {
     opacity: .5;
     cursor: default;
 }
@@ -592,7 +601,7 @@ body.uamm-disable-research .uaResearchBtn {
     }
 }
 
-.uamm-setting .uamm-button:disabled {
+.uamm-setting .uamm-button[disabled] {
     opacity: 0.4;
     cursor: default;
 }

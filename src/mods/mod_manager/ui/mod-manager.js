@@ -265,7 +265,8 @@
                 send('close');
             }
             if (event.key !== 'Tab' && event.keyCode !== 9) return;
-            const focusable = dialog.querySelectorAll('button:not(:disabled), input:not(:disabled)');
+            const focusable = Array.from(dialog.querySelectorAll('button, input'))
+                .filter(control => !control.disabled && !control.classList.contains('uamm-hidden'));
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
             if (event.shiftKey && document.activeElement === first) {
