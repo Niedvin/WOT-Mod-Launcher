@@ -60,6 +60,7 @@ _LSM_REF = None
 _MEMBERS_CTRL_REF = None
 _VIEW_EVENTS_SUBSCRIBED = False
 _VISIBILITY_TIMER_ID = None
+_WELCOME_POSITION_TIMER_ID = None
 _WM_EVENTS_SUBSCRIBED = False
 _SAVE_CONFIG_TIMER_ID = None
 _SAVE_CONFIG_DELAY = 1.0
@@ -1033,21 +1034,65 @@ def _window_scale():
     return height / 1080.0 if height > 0.0 else 1.0
 
 
+def _hangar_carousel_layout():
+    from account_helpers.settings_core.settings_constants import GAME
+    from helpers import dependency
+    from skeletons.account_helpers.settings_core import ISettingsCore
+    from skeletons.gui.impl import IGuiLoader
+
+    width, height = BigWorld.screenSize()
+    scale = float(dependency.instance(IGuiLoader).scale) or 1.0
+    settings = dependency.instance(ISettingsCore)
+    rows = settings.options.getSetting(GAME.CAROUSEL_TYPE).getRowCount()
+    return width / scale, height / scale, rows
+
+
+def _carousel_welcome_position(width, height, rows):
+    # Carousel breakpoints and shell heights come from the 2.4.2.1 Gameface hangar styles — 2026-12-04
+    single_height, double_height, filters_height = 97, 149, 30
+    for min_width, min_height, single, double in ((1600, 900, 144, 163),
+                                                 (1920, 1080, 157, 185),
+                                                 (2560, 1440, 195, 225)):
+        if width >= min_width and height >= min_height:
+            single_height, double_height, filters_height = single, double, 40
+
+    footer_height = 40
+    if width >= 2560:
+        footer_height = 64
+    elif width >= 1600:
+        footer_height = 58
+
+    left_padding = 48 if width >= 1920 else 30
+    carousel_height = double_height if rows == 2 else single_height
+    control_height, gap = 76, 8
+    top = height - footer_height - carousel_height - filters_height - control_height - gap
+    return left_padding, max(0, int(top))
+
+
 def _apply_platoon_window_position(wnd, is_create_btn=None):
     global _IS_SETTING_WINDOW_POS
     _refresh_config()
     if not _is_in_hangar():
         return
-    scale = _window_scale()
     is_create = is_create_btn
     if is_create is None:
         cls_name = getattr(wnd, '__class__', type(wnd)).__name__
         is_create = (cls_name == 'SelectionWindow')
 
     if is_create:
-        targetX = int(_CONFIG.get('create_btn_pos_x', 26) * scale)
-        targetY = int(_CONFIG.get('create_btn_pos_y', 776) * scale)
+        defaults = (_DEFAULT_CONFIG['create_btn_pos_x'], _DEFAULT_CONFIG['create_btn_pos_y'])
+        x = _CONFIG.get('create_btn_pos_x', defaults[0])
+        y = _CONFIG.get('create_btn_pos_y', defaults[1])
+        if isinstance(wnd, SelectionWindow) and (x, y) == defaults:
+            try:
+                targetX, targetY = _carousel_welcome_position(*_hangar_carousel_layout())
+            except (AttributeError, RuntimeError, TypeError, ValueError):
+                return
+        else:
+            scale = _window_scale()
+            targetX, targetY = int(x * scale), int(y * scale)
     else:
+        scale = _window_scale()
         targetX = int(_CONFIG.get('window_pos_x', 26) * scale)
         targetY = int(_CONFIG.get('window_pos_y', 488) * scale)
 
@@ -1065,6 +1110,34 @@ def _apply_platoon_window_position(wnd, is_create_btn=None):
         LOG_CURRENT_EXCEPTION()
     finally:
         _IS_SETTING_WINDOW_POS = False
+
+
+def _schedule_welcome_position_check(wnd=None):
+    global _WELCOME_POSITION_TIMER_ID
+    if _WELCOME_POSITION_TIMER_ID is not None:
+        try:
+            BigWorld.cancelCallback(_WELCOME_POSITION_TIMER_ID)
+        except ValueError:
+            pass
+        _WELCOME_POSITION_TIMER_ID = None
+    if wnd is not None:
+        _WELCOME_POSITION_TIMER_ID = BigWorld.callback(0.5, lambda: _update_welcome_position(wnd))
+
+
+def _update_welcome_position(wnd):
+    from frameworks.wulf import WindowStatus
+
+    global _WELCOME_POSITION_TIMER_ID
+    _WELCOME_POSITION_TIMER_ID = None
+    if not _CONFIG.get('fixed_window_pos', False) or not _is_in_hangar():
+        return
+    if wnd.windowStatus not in (WindowStatus.LOADING, WindowStatus.LOADED):
+        return
+    if wnd.isReady:
+        if wnd.isHidden():
+            return
+        _apply_platoon_window_position(wnd, is_create_btn=True)
+    _schedule_welcome_position_check(wnd)
 
 
 def _hooked_MembersWindow_center(self):
@@ -1182,6 +1255,8 @@ def _hooked_PlatoonController_showWindow(self, ePlatoonLayout):
                     if wnd:
                         is_create = (ePlatoonLayout == EPlatoonLayout.WELCOME)
                         _apply_platoon_window_position(wnd, is_create_btn=is_create)
+                        if is_create:
+                            _schedule_welcome_position_check(wnd)
                         BigWorld.callback(0.05, lambda: _apply_platoon_window_position(wnd, is_create_btn=is_create))
                         BigWorld.callback(0.15, lambda: _apply_platoon_window_position(wnd, is_create_btn=is_create))
     except Exception:
@@ -2044,6 +2119,7 @@ def fini():
         except Exception:
             pass
         _VISIBILITY_TIMER_ID = None
+    _schedule_welcome_position_check()
     _unsubscribe_lsm()
     _unsubscribe_view_events()
     _unsubscribe_windows_manager()

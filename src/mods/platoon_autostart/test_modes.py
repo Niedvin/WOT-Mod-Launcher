@@ -109,6 +109,34 @@ class SquadModesTest(unittest.TestCase):
         self.assertEqual((350, 490), moves[-1])
         self.assertEqual((160, 230), (config['window_pos_x'], config['window_pos_y']))
 
+    def test_default_welcome_stays_above_the_carousel_filters(self):
+        scope = load_functions('_apply_platoon_window_position', '_carousel_welcome_position')
+        defaults = {'create_btn_pos_x': 26, 'create_btn_pos_y': 776}
+        config = dict(defaults)
+        moves = []
+        window_class = type('SelectionWindow', (), {'move': lambda self, x, y: moves.append((x, y))})
+        scope.update(SelectionWindow=window_class, _CONFIG=config, _DEFAULT_CONFIG=defaults,
+                     _is_in_hangar=lambda: True, _refresh_config=lambda: None,
+                     _window_scale=lambda: 1.25, LOG_CURRENT_EXCEPTION=lambda: self.fail(sys.exc_info()))
+        apply_position = scope['_apply_platoon_window_position']
+        window = window_class()
+
+        for width, height, rows, expected in (
+            (2560, 1440, 2, (48, 1027)),
+            (2560, 1440, 1, (48, 1057)),
+            (1920, 1080, 2, (48, 713)),
+            (1366, 768, 1, (30, 517)),
+        ):
+            scope['_hangar_carousel_layout'] = lambda: (width, height, rows)
+            apply_position(window, is_create_btn=True)
+            self.assertEqual(expected, moves[-1])
+
+        config.update(create_btn_pos_x=100, create_btn_pos_y=300)
+        apply_position(window, is_create_btn=True)
+        self.assertEqual((125, 375), moves[-1])
+        apply_position(window, is_create_btn=False)
+        self.assertEqual((32, 610), moves[-1])
+
     def test_solo_invite_capacity_uses_native_team_and_platoon(self):
         name = '_solo_platoon_is_full'
         scope = load_functions(name)
@@ -152,6 +180,27 @@ class SquadVisibilityTest(unittest.TestCase):
         for name in set(sys.modules) - set(self.modules):
             sys.modules.pop(name, None)
         sys.modules.update(self.modules)
+
+    def test_welcome_position_tracks_only_the_open_window(self):
+        scope = load_functions('_update_welcome_position')
+        moves, scheduled = [], []
+        window = type('Window', (), {'windowStatus': self.status.LOADING, 'isReady': False})()
+        window.isHidden = lambda: False
+        scope.update(_CONFIG={'fixed_window_pos': True}, _is_in_hangar=lambda: True,
+                     _apply_platoon_window_position=lambda view, is_create_btn: moves.append(view),
+                     _schedule_welcome_position_check=scheduled.append)
+        check = scope['_update_welcome_position']
+
+        check(window)
+        self.assertEqual([window], scheduled)
+        self.assertEqual([], moves)
+
+        window.windowStatus, window.isReady = self.status.LOADED, True
+        check(window)
+        window.isHidden = lambda: True
+        check(window)
+        self.assertEqual([window, window], scheduled)
+        self.assertEqual([window], moves)
 
     def check_window_load(self, in_platoon, target):
         namespace = load_functions('_update_visibility', '_squad_window_waiting')
