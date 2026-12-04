@@ -801,7 +801,7 @@ class BattleLayout(object):
             return
         focused = GUI.mcursor().inFocus
         if self.active and (not focused or not self.can_edit()):
-            self.leave(False)
+            self.leave(True)
         self.sync_edit_key(focused)
         if self.active:
             for key in MOUSE_BUTTONS:
@@ -813,7 +813,7 @@ class BattleLayout(object):
         if min(screen) <= 0:
             return
         if self.screen != screen:
-            self.end_drag(False)
+            self.end_drag(True)
             self.editor.close_menu()
             self.screen = screen
             self.next_layout = 0

@@ -636,6 +636,69 @@ class BattleLayoutTest(unittest.TestCase):
         self.assertAlmostEqual(.8, panel.scaleX)
         self.assertTrue(self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, False))
 
+    def start_position_drag(self):
+        panel = self.add('damagePanel', x=200, y=100, width=300, height=200)
+        self.hud.page.app = type(str('App'), (), {'leaveGuiControlMode': lambda *args: None})()
+        self.hud.active = True
+        self.hud.pointer = lambda: (350, 200)
+        self.assertTrue(self.hud.handle_key(battle.Keys.KEY_LEFTMOUSE, True))
+        self.assertEqual((0, 0), self.hud.drag['grip'])
+        self.hud.pointer = lambda: (400, 240)
+        self.hud.update_drag(self.hud.pointer())
+        self.hud.render_layout()
+        self.assertEqual((250, 140), (panel.x, panel.y))
+        return panel
+
+    @contextmanager
+    def interrupted_frame(self, focused=True, editable=True, screen=(1000, 800)):
+        cursor = type(str('Cursor'), (), {'inFocus': focused})()
+        gui = types.ModuleType(b'GUI')
+        gui.mcursor = lambda: cursor
+        gui.screenResolution = lambda: screen
+        world = types.ModuleType(b'BigWorld')
+        world.time = lambda: 5.0
+        world.isKeyDown = lambda key: key == battle.Keys.KEY_LEFTMOUSE
+        self.hud.next_scan = float('inf')
+        self.hud.can_edit = lambda: editable
+        self.hud.editor.highlight = self.hud.editor.resize_cursor = lambda *args: None
+        previous_gui, previous_world = battle.GUI, battle.BigWorld
+        battle.GUI, battle.BigWorld = gui, world
+        try:
+            yield
+        finally:
+            battle.GUI, battle.BigWorld = previous_gui, previous_world
+
+    def test_focus_loss_saves_the_displayed_position(self):
+        panel = self.start_position_drag()
+        with self.interrupted_frame(focused=False):
+            self.hud.update()
+        self.assertFalse(self.hud.active)
+        self.assertEqual((250, 140), (panel.x, panel.y))
+        self.assertEqual([.25, .175, .3, .25], self.hud.preset('damagePanel', 'normal'))
+
+    def test_temporary_hud_block_saves_the_displayed_position(self):
+        panel = self.start_position_drag()
+        with self.interrupted_frame(editable=False):
+            self.hud.update()
+        self.assertFalse(self.hud.active)
+        self.assertEqual((250, 140), (panel.x, panel.y))
+        self.assertEqual([.25, .175, .3, .25], self.hud.preset('damagePanel', 'normal'))
+
+    def test_screen_change_saves_the_position_at_the_previous_resolution(self):
+        panel = self.start_position_drag()
+        with self.interrupted_frame(screen=(1200, 960)):
+            self.hud.update()
+        self.assertIsNone(self.hud.drag)
+        self.assertEqual([.25, .175, .3, .25], self.hud.preset('damagePanel', 'normal'))
+        self.assertAlmostEqual(300.0, panel.x)
+        self.assertAlmostEqual(168.0, panel.y)
+
+    def test_escape_cancels_an_unfinished_position_change(self):
+        panel = self.start_position_drag()
+        self.assertTrue(self.hud.handle_key(battle.Keys.KEY_ESCAPE, True))
+        self.assertIsNone(self.hud.preset('damagePanel', 'normal'))
+        self.assertEqual((200, 100), (panel.x, panel.y))
+
     def click(self, key):
         self.assertTrue(self.hud.handle_key(key, True))
         self.assertTrue(self.hud.handle_key(key, False))
