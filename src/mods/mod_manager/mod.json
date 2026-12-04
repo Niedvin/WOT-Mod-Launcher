@@ -3,7 +3,7 @@
   "dir": "mod_manager",
   "id": "ua.mod_manager",
   "title": "Niedvin Mod Manager",
-  "version": "1.1.12",
+  "version": "1.1.13",
   "author": "Niedvin",
   "description": "In-game mod settings and package switches.",
   "required": true,
@@ -21,7 +21,7 @@
     ],
     "outputs": [
       {
-        "to": "build/mod_manager/ua.mod_manager_1.1.12.wotmod"
+        "to": "build/mod_manager/ua.mod_manager_1.1.13.wotmod"
       }
     ],
     "test_commands": [
@@ -35,8 +35,8 @@
   },
   "files": [
     {
-      "source": "build/mod_manager/ua.mod_manager_1.1.12.wotmod",
-      "target": "game_files/mods/_VERSION_/ua.mod_manager_1.1.12.wotmod"
+      "source": "build/mod_manager/ua.mod_manager_1.1.13.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.mod_manager_1.1.13.wotmod"
     }
   ],
   "obsolete": [
@@ -50,7 +50,8 @@
     "ua.mod_manager_1.1.7.wotmod",
     "ua.mod_manager_1.1.8.wotmod",
     "ua.mod_manager_1.1.9.wotmod",
-    "ua.mod_manager_1.1.11.wotmod"
+    "ua.mod_manager_1.1.11.wotmod",
+    "ua.mod_manager_1.1.12.wotmod"
   ],
-  "changes": "Tab пропускає недоступні й приховані кнопки. Недоступні кнопки знову відображаються приглушеними."
+  "changes": "Недоступні кнопки в ангарі відображаються приглушеними. Tab пропускає недоступні й приховані кнопки."
 }

@@ -34,6 +34,12 @@
         return control;
     };
 
+    function setDisabled(control, disabled) {
+        control.disabled = disabled;
+        // WoT 2.4.2.1 Gameface lacks disabled attribute reflection — 2026-12-04
+        control.classList.toggle('uamm-disabled', disabled);
+    }
+
     function send(action, data) {
         if (pending !== null && (action === 'change' || action === 'restart')) return;
         const id = ++request;
@@ -197,10 +203,10 @@
         });
         clearSearch.setAttribute('aria-label', 'Очистити пошук модів');
         clearSearch.title = 'Очистити пошук';
-        clearSearch.disabled = true;
+        setDisabled(clearSearch, true);
         function updateSearch() {
             filter = search.value.toLowerCase().trim();
-            clearSearch.disabled = !search.value;
+            setDisabled(clearSearch, !search.value);
             listScroll.reset();
             renderList();
         }
@@ -239,7 +245,7 @@
         status.setAttribute('role', 'status');
         actions.appendChild(status);
         restart = button('Перезапустити гру', 'uamm-button uamm-restart uamm-hidden', () => {
-            restart.disabled = true;
+            setDisabled(restart, true);
             send('restart');
         });
         actions.appendChild(restart);
@@ -327,7 +333,7 @@
             row.appendChild(pick);
             const power = toggle(mod.title, mod.enabled, () => change(mod, 'enabled', !mod.enabled), mod.id + ':power');
             power.title = mod.restart ? 'Застосується після перезапуску гри' : 'Застосується одразу';
-            power.disabled = !!mod.error;
+            setDisabled(power, !!mod.error);
             row.appendChild(power);
             list.appendChild(row);
         });
@@ -440,13 +446,13 @@
             }
             if (field.kind === 'reset') {
                 const reset = button('Скинути', 'uamm-button', () => change(mod, field.key, true));
-                reset.disabled = !!field.disabled;
+                setDisabled(reset, !!field.disabled);
                 reset.dataset.control = field.key;
                 reset.setAttribute('aria-label', 'Скинути — ' + field.label);
                 row.appendChild(reset);
             } else if (field.kind === 'bool') {
                 const setting = toggle(field.label, field.value, () => change(mod, field.key, !field.value), field.key);
-                setting.disabled = !!field.disabled;
+                setDisabled(setting, !!field.disabled);
                 if (field.disabled) setting.title = 'Недоступно';
                 row.appendChild(setting);
             } else if (field.kind === 'choice') {
@@ -457,7 +463,7 @@
                     choiceKey = choiceKey === field.key ? '' : field.key;
                     renderDetail(true);
                 });
-                control.disabled = !!field.disabled;
+                setDisabled(control, !!field.disabled);
                 control.dataset.control = field.key;
                 control.setAttribute('aria-expanded', String(choiceKey === field.key));
                 control.setAttribute('aria-label', field.label + (chosen ? ' — ' + chosen.label : ' — недоступно'));
@@ -486,14 +492,14 @@
                 more.dataset.control = field.key + ':more';
                 less.setAttribute('aria-label', field.label + ' — зменшити');
                 more.setAttribute('aria-label', field.label + ' — збільшити');
-                less.disabled = !!field.disabled || lower === field.value;
-                more.disabled = !!field.disabled || higher === field.value;
+                setDisabled(less, !!field.disabled || lower === field.value);
+                setDisabled(more, !!field.disabled || higher === field.value);
                 const value = element('input', 'uamm-value');
                 value.type = 'text';
                 value.inputMode = 'numeric';
                 value.maxLength = 6;
                 value.value = String(field.value);
-                value.disabled = !!field.disabled;
+                setDisabled(value, !!field.disabled);
                 if (field.zero) value.title = '0 — без обмеження';
                 value.setAttribute('aria-label', field.label);
                 value.dataset.control = field.key;
@@ -546,7 +552,7 @@
         summary.textContent = state.mods.filter(mod => mod.running).length + ' з ' + state.mods.length + ' активні';
         setStatus(state.status || '', state.error);
         restart.classList.toggle('uamm-hidden', !state.restartRequired);
-        restart.disabled = !!state.restarting;
+        setDisabled(restart, !!state.restarting);
         renderList(wasOpen);
         if (!wasOpen) overlay.querySelector('.uamm-close').focus();
         if (focus && wasOpen && previousSelection === selected) {
