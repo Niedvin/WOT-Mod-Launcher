@@ -1,0 +1,20 @@
+{
+  "folder": "15_Advanced_Audio",
+  "dir": "advanced_audio",
+  "id": "ua.advanced_audio",
+  "manifest_ids": ["ua.advanced_audio"],
+  "title": "Advanced Audio Mixer",
+  "version": "1.1.0",
+  "author": "Niedvin",
+  "description": "Fine-grained volume controls in the native Sound settings.",
+  "changes": "Ширші повзунки, точне введення та крок 1%. Музика згрупована за картами. Штатні категорії звуків — до 125%, музики — до 150%.",
+  "default_checked": true,
+  "build": {"kind": "prebuilt"},
+  "clean_patterns": ["ua.advanced_audio_*.wotmod"],
+  "files": [
+    {
+      "source": "build/mods/{ver}/ua.advanced_audio_1.1.0.wotmod",
+      "target": "game_files/mods/_VERSION_/ua.advanced_audio_1.1.0.wotmod"
+    }
+  ]
+}
